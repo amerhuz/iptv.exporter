@@ -35,4 +35,18 @@ return [
         ],
     ],
 
+    'iptv' => [
+        'base_url' => env('IPTV_BASE_URL', 'http://cf.hi-ott.me:80'),
+        'username' => env('IPTV_USERNAME'),
+        'password' => env('IPTV_PASSWORD'),
+    ],
+
+    'jdownloader' => [
+        'base_url' => env('JDOWNLOADER_BASE_URL', 'http://api.jdownloader.org'),
+        'app_key' => env('JDOWNLOADER_APP_KEY', 'MYJDAPI_php'),
+        'use_https' => env('JDOWNLOADER_USE_HTTPS', false),
+        'email' => env('JDOWNLOADER_EMAIL'),
+        'password' => env('JDOWNLOADER_PASSWORD'),
+        'device' => env('JDOWNLOADER_DEVICE'),
+    ]
 ];
