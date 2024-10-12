@@ -134,7 +134,7 @@ class JDownloaderService
     // {"url":"/linkgrabberv2/addLinks",
     //  "params":["{\"priority\":\"DEFAULT\",\"links\":\"YOURLINK\",\"autostart\":true, \"packageName\": \"YOURPKGNAME\"}"],
     //  "rid":YOURREQUESTID,"apiVer":1}
-    public function addLinks($links, $package = null, $path = "/output/", $auto_start = false)
+    public function addLinks($links, $package = null, $path = "", $auto_start = false)
     {
         if (!is_array($this->devices)) {
             $this->enumerateDevices();
@@ -142,6 +142,7 @@ class JDownloaderService
         if (is_array($links)) {
             $links = implode(",", $links);
         }
+        $path = "/output/" . $path;
         $auto_start = $auto_start === false ? "false" : "true";
         $params = '\"priority\":\"DEFAULT\",\"links\":\"' . $links . '\",\"autostart\":' . $auto_start . ', \"packageName\": \"' . $package . '\",' . '\"destinationFolder\":\"' . $path . '\"';
         $res = $this->callAction("/linkgrabberv2/addLinks", $params);

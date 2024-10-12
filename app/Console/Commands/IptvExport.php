@@ -2,13 +2,17 @@
 
 namespace App\Console\Commands;
 
+use App\Enums\DownloaderTypeEnum;
 use App\Enums\IptvTypeEnum;
+use App\Services\GopeedService;
+use App\Services\GuzzleService;
 use App\Services\IptvService;
 use App\Services\JDownloaderService;
 use Exception;
 use Illuminate\Console\Command;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
+
 use function Laravel\Prompts\confirm;
 use function Laravel\Prompts\text;
 use function Laravel\Prompts\select;
@@ -17,6 +21,10 @@ use function Laravel\Prompts\search;
 
 class IptvExport extends Command
 {
+    protected $title_type;
+
+    protected $downloader_type;
+
     /**
      * The name and signature of the console command.
      *
@@ -37,7 +45,7 @@ class IptvExport extends Command
     public function handle()
     {
         //Selected the needed type
-        $title_type = select(
+        $this->title_type = select(
             label: 'Choose from the list Series/Movie?',
             options: [IptvTypeEnum::SERIES, IptvTypeEnum::MOVIE],
             default: IptvTypeEnum::SERIES,
@@ -45,7 +53,7 @@ class IptvExport extends Command
 
         $identifier = 'series_id';
         $path = storage_path('series/list.json');
-        if($title_type !== IptvTypeEnum::SERIES) {
+        if($this->title_type !== IptvTypeEnum::SERIES) {
             $identifier = 'stream_id';
             $path = storage_path('movies/list.json');
         }
@@ -53,7 +61,7 @@ class IptvExport extends Command
 
         //Search
         $selected_id = search (
-            label: "What is the {$title_type} title?",
+            label: "What is the {$this->title_type} title?",
             options: function (string $title) use ($full_list, $identifier) {
                 if(strlen($title) > 0) {
                     return $full_list->filter(function ($item, int $key) use ($title) {
@@ -66,7 +74,7 @@ class IptvExport extends Command
         );
 
         try {
-            if ($title_type == IptvTypeEnum::SERIES) {
+            if ($this->title_type == IptvTypeEnum::SERIES) {
                 $response = (new IptvService)->getSeriesDetails($selected_id);
             } else {
                 $response = (new IptvService)->getMovieDetails($selected_id);
@@ -77,14 +85,21 @@ class IptvExport extends Command
 
         //Provide the folder title
         $folder_title = Str::trim(text(
-            label: 'Use this '.$title_type.' title for folder naming:',
+            label: 'Use this '.$this->title_type.' title for folder naming:',
             default: data_get($response->json(), 'info.name'), //Default Name
             placeholder: data_get($response->json(), 'info.name'), //Default Name
-            required: $title_type.' folder title is required.',
+            required: $this->title_type.' folder title is required.',
             validate: ['title' => 'required|max:255|min:3'],
         ));
 
-        if ($title_type === IptvTypeEnum::SERIES) {
+        //Selected the downloader
+        $this->downloader_type = select(
+            label: 'Choose from the downloader available?',
+            options: DownloaderTypeEnum::LIST,
+            default: DownloaderTypeEnum::GOPEED,
+        );
+
+        if ($this->title_type === IptvTypeEnum::SERIES) {
             $selected_seasons = array_keys($response->json('episodes'));
             if (confirm(label: 'Do you want to download all Season(s)?', default: true) === false) {
                 $selected_seasons = multiselect(
@@ -98,20 +113,44 @@ class IptvExport extends Command
             foreach($response->json('episodes') AS $season => $episodes) {
                 if(in_array($season, $selected_seasons)) {
                     foreach($episodes AS $episode) {
+                        $url = $this->getFileUrl($episode['id'], $episode['container_extension']);
                         $path = $this->getSeriesPath($folder_title, $episode, data_get($response->json(), 'info.tmdb', 0));
                         $package = $this->getEpisodePackage($folder_title, $episode);
-                        $url = $this->getFileUrl($title_type, $episode['id'], $episode['container_extension']);
-                        $results = (new JDownloaderService)->addLinks($url, $package, $path);
-                        $this->outputStatus($url, $path, $package, $results);
+                        $file_name = $package . '.' . $episode['container_extension'];
+
+                        $this->downloadFile($url, $path, $package, $file_name);
                     }
                 }
             }
         } else {
-            $path = "/output/movies/";
+            $url = $this->getFileUrl(data_get($response->json(), 'movie_data.stream_id'), data_get($response->json(), 'movie_data.container_extension'));
+            $path = "movies/";
             $package = $this->getMoviePackage($folder_title, data_get($response->json(), 'info.tmdb_id', 0));
-            $url = $this->getFileUrl($title_type, data_get($response->json(), 'movie_data.stream_id'), data_get($response->json(), 'movie_data.container_extension'));
-            $results = (new JDownloaderService)->addLinks($url, $package, $path);
-            $this->outputStatus($url, $path, $package, $results);
+            $file_name = $this->toLowerWithSpaces($folder_title) . '.' . data_get($response->json(), 'movie_data.container_extension');
+
+            $this->downloadFile($url, $path, $package, $file_name);
+        }
+    }
+
+    private function downloadFile($url, $path, $package, $file_name)
+    {
+        switch ($this->downloader_type)
+        {
+            case DownloaderTypeEnum::GOPEED:
+                $gopeed_path = ($this->title_type === IptvTypeEnum::SERIES) ? $path : $path . '/' . $package;
+                $results = (new GopeedService)->createTask($url, $file_name, $gopeed_path);
+                $this->outputStatus($url, $path . '/' . $package, $file_name, $results);
+                break;
+
+            case DownloaderTypeEnum::JDOWNLOADER:
+                $results = (new JDownloaderService)->addLinks($url, $package, $path);
+                $this->outputStatus($url, $path, $package, $results);
+                break;
+
+            case DownloaderTypeEnum::GUZZLE:
+                $results = (new GuzzleService)->downloadAsync($url, $file_name, $path);
+                $this->outputStatus($url, $path, $package, $results);
+                break;
         }
     }
 
@@ -141,7 +180,7 @@ class IptvExport extends Command
     private function getSeriesPath($title, $episode, $tmdb_id)
     {
         return sprintf(
-            '/output/series/%s.[tmdbid-%s]/%s.s%s/',
+            'series/%s.[tmdbid-%s]/%s.s%s/',
             $this->toLowerWithSpaces($title), $tmdb_id,
             $this->toLowerWithSpaces($title), sprintf("%02d", $episode['season']),
         );
@@ -157,12 +196,12 @@ class IptvExport extends Command
         );
     }
 
-    private function getFileUrl($title_type, $file_id, $extension)
+    private function getFileUrl($file_id, $extension)
     {
         return sprintf(
             '%s/%s/%s/%s/%s.%s',
             config('services.iptv.base_url'),
-            $title_type,
+            $this->title_type,
             config('services.iptv.username'),
             config('services.iptv.password'),
             $file_id, $extension

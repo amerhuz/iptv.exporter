@@ -48,5 +48,11 @@ return [
         'email' => env('JDOWNLOADER_EMAIL'),
         'password' => env('JDOWNLOADER_PASSWORD'),
         'device' => env('JDOWNLOADER_DEVICE'),
+    ],
+
+    'gopeed' => [
+        'base_url' => env('GOPEED_BASE_URL', 'http://casaos.local:9999'),
+        'api_key' => env('GOPEED_API_KEY'),
+        'default_path' => env('GOPEED_DEFAULT_PATH', '/app/Downloads/'),
     ]
 ];
