@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Enums\DownloaderTypeEnum;
 use App\Enums\IptvTypeEnum;
+use App\Services\CurlFileDownloaderService;
 use App\Services\GopeedService;
 use App\Services\GuzzleService;
 use App\Services\IptvService;
@@ -149,6 +150,11 @@ class IptvExport extends Command
 
             case DownloaderTypeEnum::GUZZLE:
                 $results = (new GuzzleService)->downloadAsync($url, $file_name, $path);
+                $this->outputStatus($url, $path, $package, $results);
+                break;
+
+            case DownloaderTypeEnum::CURLFILEDOWNLOADER:
+                $results = (new CurlFileDownloaderService)->download($url, $file_name, $path);
                 $this->outputStatus($url, $path, $package, $results);
                 break;
         }

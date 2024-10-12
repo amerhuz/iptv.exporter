@@ -10,9 +10,12 @@ class DownloaderTypeEnum extends Enum
 
     public const GUZZLE = 'Guzzle';
 
+    public const CURLFILEDOWNLOADER = 'CurlFileDownloader';
+
     public const LIST = [
         self::GOPEED,
         self::JDOWNLOADER,
         self::GUZZLE,
+        self::CURLFILEDOWNLOADER
     ];
 }
