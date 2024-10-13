@@ -22,7 +22,7 @@ class IptvService
     {
         Log::info($response);
 
-        return $response;
+        return $response->throwUnlessStatus(200);
     }
 
     public function getMovieCategoriesList()
