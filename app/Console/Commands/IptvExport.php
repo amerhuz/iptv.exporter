@@ -101,6 +101,13 @@ class IptvExport extends Command
             validate: ['title' => 'required|max:255|min:3'],
         ));
 
+        //Selected the downloader
+        $this->downloader_type = select(
+            label: 'Choose from the downloader available?',
+            options: DownloaderTypeEnum::LIST,
+            default: DownloaderTypeEnum::GOPEED,
+        );
+
         if ($this->title_type === IptvTypeEnum::SERIES) {
             $selected_seasons = array_keys($response->json('episodes'));
             if (confirm(label: 'Do you want to download all Season(s)?', default: true) === false) {
@@ -132,13 +139,6 @@ class IptvExport extends Command
 
             $this->downloadFile($url, $path, $package, $file_name);
         }
-
-        //Selected the downloader
-        $this->downloader_type = select(
-            label: 'Choose from the downloader available?',
-            options: DownloaderTypeEnum::LIST,
-            default: DownloaderTypeEnum::GOPEED,
-        );
 
         pause('Press ENTER to continue.');
 
