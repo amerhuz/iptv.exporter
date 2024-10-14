@@ -14,11 +14,14 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 
+use function Laravel\Prompts\clear;
 use function Laravel\Prompts\confirm;
 use function Laravel\Prompts\text;
 use function Laravel\Prompts\select;
 use function Laravel\Prompts\multiselect;
+use function Laravel\Prompts\pause;
 use function Laravel\Prompts\search;
+use function Laravel\Prompts\spin;
 
 class IptvExport extends Command
 {
@@ -75,11 +78,16 @@ class IptvExport extends Command
         );
 
         try {
-            if ($this->title_type == IptvTypeEnum::SERIES) {
-                $response = (new IptvService)->getSeriesDetails($selected_id);
-            } else {
-                $response = (new IptvService)->getMovieDetails($selected_id);
-            }
+            $response = spin(
+                message: 'Fetching response...',
+                callback: function () use ($selected_id) {
+                    if ($this->title_type == IptvTypeEnum::SERIES) {
+                        return (new IptvService)->getSeriesDetails($selected_id);
+                    } else {
+                        return (new IptvService)->getMovieDetails($selected_id);
+                    }
+                }
+            );
         } catch(Exception $e) {
             return $this->error('IPTV Service Error: '.$e->getMessage());
         }
@@ -92,13 +100,6 @@ class IptvExport extends Command
             required: $this->title_type.' folder title is required.',
             validate: ['title' => 'required|max:255|min:3'],
         ));
-
-        //Selected the downloader
-        $this->downloader_type = select(
-            label: 'Choose from the downloader available?',
-            options: DownloaderTypeEnum::LIST,
-            default: DownloaderTypeEnum::GOPEED,
-        );
 
         if ($this->title_type === IptvTypeEnum::SERIES) {
             $selected_seasons = array_keys($response->json('episodes'));
@@ -131,6 +132,17 @@ class IptvExport extends Command
 
             $this->downloadFile($url, $path, $package, $file_name);
         }
+
+        //Selected the downloader
+        $this->downloader_type = select(
+            label: 'Choose from the downloader available?',
+            options: DownloaderTypeEnum::LIST,
+            default: DownloaderTypeEnum::GOPEED,
+        );
+
+        pause('Press ENTER to continue.');
+
+        clear();
     }
 
     private function downloadFile($url, $path, $package, $file_name)
