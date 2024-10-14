@@ -44,7 +44,7 @@ RUN chown -R www-data:www-data /opt/laravel \
 RUN touch /var/log/cron.log
 
 # Add cron job directly to crontab
-#RUN echo "* * * * * /usr/local/bin/php /opt/laravel/artisan schedule:run >> /var/log/cron.log 2>&1" | crontab -
+RUN echo "* * * * * /usr/local/bin/php /opt/laravel/artisan schedule:run >> /var/log/cron.log 2>&1" | crontab -
 
 # ::: --- :::
 
@@ -55,7 +55,7 @@ EXPOSE 80
 VOLUME /opt/laravel/storage
 
 # Define a health check
-#HEALTHCHECK --interval=30s --timeout=15s --start-period=15s --retries=3 CMD curl -f http://localhost/up || exit 1
+HEALTHCHECK --interval=30s --timeout=15s --start-period=15s --retries=3 CMD curl -f http://localhost/up || exit 1
 
 # Add up the entrypoint
 ADD entrypoint.sh /root/entrypoint.sh
