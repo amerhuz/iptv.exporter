@@ -57,17 +57,21 @@ class IptvExport extends Command
 
         //Identify the path from the selected Type
         $identifier = 'series_id';
-        $path = storage_path('json/series.json');
+        $path = storage_path('app/private/json/series.json');
         if($this->title_type !== IptvTypeEnum::SERIES) {
             $identifier = 'stream_id';
-            $path = storage_path('json/movies.json');
+            $path = storage_path('app/private/json/movies.json');
         }
 
         //Load the JSON file
         try {
             $full_list = collect(json_decode(file_get_contents($path), true));
         } catch (\Exception $e) {
-            return $this->error('IPTV Service Error: '.$e->getMessage());
+            if (confirm('JSON file not found, Do you want to download it?', true) == true) {
+                clear();
+                return $this->call('iptv:assets', []);
+            }
+            return $this->error('Could not continue');
         }
 
         //Search for the needed title
@@ -112,7 +116,7 @@ class IptvExport extends Command
         //Selected the downloader
         $this->downloader_type = select(
             label: 'Choose from the downloader available?',
-            options: DownloaderTypeEnum::LIST,
+            options: DownloaderTypeEnum::ALL,
             default: DownloaderTypeEnum::GOPEED,
         );
 
