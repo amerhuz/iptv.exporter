@@ -38,7 +38,7 @@ class IptvAssets extends Command
         );
 
         if($title_types === $both){
-            $title_types = IptvTypeEnum::MOVIES_SERIES;
+            $title_types = IptvTypeEnum::MOVIE_SERIES;
         } else {
             $title_types = [$title_types];
         }

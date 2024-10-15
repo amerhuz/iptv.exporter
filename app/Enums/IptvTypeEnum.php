@@ -16,7 +16,7 @@ class IptvTypeEnum extends Enum
         self::MOVIE,
     ];
 
-    public const MOVIES_SERIES = [
+    public const MOVIE_SERIES = [
         self::SERIES,
         self::MOVIE,
     ];
