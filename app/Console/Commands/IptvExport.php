@@ -55,15 +55,22 @@ class IptvExport extends Command
             default: IptvTypeEnum::SERIES,
         );
 
+        //Identify the path from the selected Type
         $identifier = 'series_id';
-        $path = storage_path('series/list.json');
+        $path = storage_path('json/series.json');
         if($this->title_type !== IptvTypeEnum::SERIES) {
             $identifier = 'stream_id';
-            $path = storage_path('movies/list.json');
+            $path = storage_path('json/movies.json');
         }
-        $full_list = collect(json_decode(file_get_contents($path), true));
 
-        //Search
+        //Load the JSON file
+        try {
+            $full_list = collect(json_decode(file_get_contents($path), true));
+        } catch (\Exception $e) {
+            return $this->error('IPTV Service Error: '.$e->getMessage());
+        }
+
+        //Search for the needed title
         $selected_id = search (
             label: "What is the {$this->title_type} title?",
             options: function (string $title) use ($full_list, $identifier) {
@@ -77,6 +84,7 @@ class IptvExport extends Command
             scroll: 10
         );
 
+        //Get title details
         try {
             $response = spin(
                 message: 'Fetching response...',
@@ -141,7 +149,6 @@ class IptvExport extends Command
         }
 
         pause('Press ENTER to continue.');
-
         clear();
     }
 
