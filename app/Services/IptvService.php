@@ -20,7 +20,7 @@ class IptvService
 
     private function returnAPI($response)
     {
-        Log::info($response);
+        //Log::info(json_encode($response->json(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
 
         return $response->throwUnlessStatus(200);
     }

@@ -46,25 +46,28 @@ class IptvAssets extends Command
         foreach($title_types AS $title_type){
             switch($title_type) {
                 case IptvTypeEnum::SERIES:
-                    $file = 'json/movies.json';
-                    Storage::delete($file);
-                    $content = json_encode((new IptvService())->getMovieList()->json(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-                    if (! Storage::put($file, $content)) {
-                        return $this->error('JSON contents could not be saved to disk.');
-                    }
-                    $this->info('Series JSON file created');
+                    $file_name = 'series.json';
+                    $json_file = (new IptvService())->getSeriesList()->json();
+                    $this->saveJsonFile($file_name, $json_file);
                     break;
 
                 case IptvTypeEnum::MOVIE:
-                    $file = 'json/series.json';
-                    Storage::delete($file);
-                    $content = json_encode((new IptvService())->getSeriesList()->json(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-                    if (! Storage::put($file, $content)) {
-                        return $this->error('JSON contents could not be saved to disk.');
-                    }
-                    $this->info('Movies JSON file created');
+                    $file_name = 'movies.json';
+                    $json_file = (new IptvService())->getMovieList()->json();
+                    $this->saveJsonFile($file_name, $json_file);
                     break;
             }
         }
+    }
+
+    private function saveJsonFile($file_name, $json_file)
+    {
+        $path = 'json/'.$file_name;
+        Storage::delete($path);
+        $contents = json_encode($json_file, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if (! Storage::put($path, $contents)) {
+            return $this->error('JSON contents could not be saved to disk.');
+        }
+        $this->info($file_name.' contents saved successfully');
     }
 }
