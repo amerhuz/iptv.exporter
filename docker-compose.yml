@@ -1,0 +1,41 @@
+services:
+  laravel:
+    restart: unless-stopped
+    container_name: laravelapp
+    image: iptv-exporter:v0.0.2
+    #build:
+      #context: ../
+      #dockerfile: Dockerfile
+    environment:
+      #APP_NAME: ${APP_NAME}
+      #APP_ENV: ${APP_ENV}
+      #APP_DEBUG: ${APP_DEBUG}
+      APP_KEY: ${APP_KEY}
+      #APP_VERSION: ${APP_VERSION}
+      #APP_URL: ${APP_URL}
+      #DB_CONNECTION: mysql
+      #DB_HOST: database
+      #DB_PORT: 3306
+      #DB_DATABASE: ${DB_DATABASE}
+      #DB_USERNAME: ${DB_USERNAME}
+      #DB_PASSWORD: ${DB_PASSWORD}
+      IPTV_BASE_URL: ${IPTV_BASE_URL}
+      IPTV_USERNAME: ${IPTV_USERNAME}
+      IPTV_PASSWORD: ${IPTV_PASSWORD}
+      GOPEED_BASE_URL: ${GOPEED_BASE_URL}
+      #GOPEED_API_KEY: ${GOPEED_API_KEY}
+      #GOPEED_DEFAULT_PATH: ${GOPEED_DEFAULT_PATH}
+      #JDOWNLOADER_BASE_URL: ${JDOWNLOADER_BASE_URL}
+      #JDOWNLOADER_APP_KEY: ${JDOWNLOADER_APP_KEY}
+      #JDOWNLOADER_USE_HTTPS: ${JDOWNLOADER_USE_HTTPS}
+      JDOWNLOADER_EMAIL: ${JDOWNLOADER_EMAIL}
+      JDOWNLOADER_PASSWORD: ${JDOWNLOADER_PASSWORD}
+      JDOWNLOADER_DEVICE: ${JDOWNLOADER_DEVICE}
+    ports:
+      - "8001:80"
+    networks:
+      - n-laravel
+
+networks:
+  n-laravel:
+    driver: bridge
