@@ -7,6 +7,9 @@
     "require": {
         "php": "^8.2",
         "athlon1600/php-curl-file-downloader": "^1.0",
+        "botman/botman": "^2.8",
+        "botman/driver-telegram": "^2.0",
+        "botman/driver-web": "^1.5",
         "laravel/framework": "^11.9",
         "laravel/prompts": "^0.2.1",
         "laravel/tinker": "^2.9",
