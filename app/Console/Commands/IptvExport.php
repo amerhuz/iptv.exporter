@@ -89,20 +89,20 @@ class IptvExport extends Command
         );
 
         //Get title details
-        try {
-            $response = spin(
-                message: 'Fetching response...',
-                callback: function () use ($selected_id) {
+        $response = spin(
+            message: 'Fetching response...',
+            callback: function () use ($selected_id) {
+                try {
                     if ($this->title_type == IptvTypeEnum::SERIES) {
                         return (new IptvService)->getSeriesDetails($selected_id);
                     } else {
                         return (new IptvService)->getMovieDetails($selected_id);
                     }
+                } catch(Exception $e) {
+                    return $this->error('IPTV Service Error: '.$e->getMessage());
                 }
-            );
-        } catch(Exception $e) {
-            return $this->error('IPTV Service Error: '.$e->getMessage());
-        }
+            }
+        );
 
         //Provide the folder title
         $folder_title = Str::trim(text(
