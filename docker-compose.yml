@@ -2,7 +2,7 @@ services:
   laravel:
     restart: unless-stopped
     container_name: laravelapp
-    image: iptv-exporter:v0.0.2
+    image: iptv-exporter:v0.0.4
     #build:
       #context: ../
       #dockerfile: Dockerfile
