@@ -121,6 +121,8 @@ class IptvExport extends Command
         );
 
         if ($this->title_type === IptvTypeEnum::SERIES) {
+            $all_episodes = true;
+            $selected_episode_ids = [];
             $selected_seasons = array_keys($response->json('episodes'));
             if (confirm(label: 'Do you want to download all Season(s)?', default: true) === false) {
                 $selected_seasons = multiselect(
@@ -130,16 +132,39 @@ class IptvExport extends Command
                     }),
                     required: true
                 );
+                if (confirm(label: 'Do you want to download all Episode(s)?', default: true) === false) {
+                    $all_episodes = false;
+                    $episode_list = [];
+                    foreach($response->json('episodes') AS $season => $episodes) {
+                        if (in_array($season, $selected_seasons)) {
+                            foreach($episodes AS $episode) {
+                                $episode_list[$episode['id']] = sprintf(
+                                    'S%sE%s [%s]',
+                                    sprintf("%02d", $episode['season']),
+                                    sprintf("%02d", $episode['episode_num']),
+                                    ($episode['title']),
+                                );
+                            }
+                        }
+                    }
+                    $selected_episode_ids = multiselect(
+                        label: 'Which episode(s) to download [Multiselect]?',
+                        options: array_reverse($episode_list, true), //Sort the episode in reverse order
+                        required: true
+                    );
+                }
             }
             foreach($response->json('episodes') AS $season => $episodes) {
                 if(in_array($season, $selected_seasons)) {
                     foreach($episodes AS $episode) {
-                        $url = $this->getFileUrl($episode['id'], $episode['container_extension']);
-                        $path = $this->getSeriesPath($folder_title, $episode, data_get($response->json(), 'info.tmdb', 0));
-                        $package = $this->getEpisodePackage($folder_title, $episode);
-                        $file_name = $package . '.' . $episode['container_extension'];
+                        if($all_episodes === true || in_array($episode['id'], $selected_episode_ids) === true) {
+                            $url = $this->getFileUrl($episode['id'], $episode['container_extension']);
+                            $path = $this->getSeriesPath($folder_title, $episode, data_get($response->json(), 'info.tmdb', 0));
+                            $package = $this->getEpisodePackage($folder_title, $episode);
+                            $file_name = $package . '.' . $episode['container_extension'];
 
-                        $this->downloadFile($url, $path, $package, $file_name);
+                            $this->downloadFile($url, $path, $package, $file_name);
+                        }
                     }
                 }
             }
@@ -179,6 +204,10 @@ class IptvExport extends Command
             case DownloaderTypeEnum::CURLFILEDOWNLOADER:
                 $results = (new CurlFileDownloaderService)->download($url, $file_name, $path);
                 $this->outputStatus($url, $path, $package, $results);
+                break;
+
+            case DownloaderTypeEnum::TEST:
+                $this->outputStatus($url, $path, $package, true);
                 break;
         }
     }
