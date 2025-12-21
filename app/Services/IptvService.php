@@ -4,7 +4,6 @@ namespace App\Services;
 
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 
 class IptvService
 {
@@ -56,10 +55,11 @@ class IptvService
             $params = Arr::add($this->params, 'category_id', $category_id);
         }
 
-        $response = Http::get(
-            config('services.iptv.base_url').'/player_api.php',
-            $params
-        );
+        $response = Http::timeout(300)
+            ->get(
+                config('services.iptv.base_url').'/player_api.php',
+                $params
+            );
 
         return $this->returnAPI($response);
     }
@@ -71,10 +71,11 @@ class IptvService
             $params = Arr::add($this->params, 'category_id', $category_id);
         }
 
-        $response = Http::get(
-            config('services.iptv.base_url').'/player_api.php',
-            $params
-        );
+        $response = Http::timeout(300)
+            ->get(
+                config('services.iptv.base_url').'/player_api.php',
+                $params
+            );
 
         return $this->returnAPI($response);
     }
