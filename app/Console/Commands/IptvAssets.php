@@ -7,6 +7,8 @@ use App\Services\IptvService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Storage;
 
+use function Laravel\Prompts\clear;
+use function Laravel\Prompts\pause;
 use function Laravel\Prompts\select;
 
 class IptvAssets extends Command
@@ -58,6 +60,9 @@ class IptvAssets extends Command
                     break;
             }
         }
+
+        pause('Press ENTER to continue.');
+        clear();
     }
 
     private function saveJsonFile($file_name, $json_file)

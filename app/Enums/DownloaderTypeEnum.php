@@ -6,6 +6,8 @@ class DownloaderTypeEnum extends Enum
 {
     public const GOPEED = 'Gopeed';
 
+    public const ARIA2 = 'Aria2';
+
     public const JDOWNLOADER = 'JDownloader';
 
     public const GUZZLE = 'Guzzle';
@@ -17,6 +19,7 @@ class DownloaderTypeEnum extends Enum
     public const ALL = [
         self::TEST,
         self::GOPEED,
+        self::ARIA2,
         self::JDOWNLOADER,
         self::GUZZLE,
         self::CURLFILEDOWNLOADER
