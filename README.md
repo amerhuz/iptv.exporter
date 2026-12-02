@@ -1,66 +1,159 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# IPTV Exporter
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+An interactive Laravel console tool that searches an Xtream Codes–style IPTV provider's movie and series catalogue and sends the chosen titles to a download manager (Gopeed, Aria2, JDownloader) or downloads them directly.
 
-## About Laravel
+Files are named so that media servers like Jellyfin, Emby and Plex can match them automatically (`title.[tmdbid-123]`, `S01E02`, and so on).
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Requirements
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+- PHP 8.2+ and Composer
+- An IPTV subscription that offers the Xtream Codes `player_api.php` API
+- At least one download backend (optional, see [Downloaders](#downloaders))
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Installation
 
-## Learning Laravel
+```bash
+git clone <repo-url> iptv.exporter
+cd iptv.exporter
+composer install
+cp .env.example .env
+php artisan key:generate
+```
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+## Configuration
 
-You may also try the [Laravel Bootcamp](https://bootcamp.laravel.com), where you will be guided through building a modern Laravel application from scratch.
+Set these in `.env`. All the settings are listed in [config/services.php](config/services.php).
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+### IPTV provider (required)
 
-## Laravel Sponsors
+| Variable        | Description                                   |
+| --------------- | --------------------------------------------- |
+| `IPTV_BASE_URL` | Provider URL including port, e.g. `http://example.com:80` |
+| `IPTV_USERNAME` | Your IPTV username                            |
+| `IPTV_PASSWORD` | Your IPTV password                            |
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+### Gopeed
 
-### Premium Partners
+| Variable              | Default                      |
+| --------------------- | ---------------------------- |
+| `GOPEED_BASE_URL`     | `http://casaos.local:9999`   |
+| `GOPEED_API_KEY`      | –                            |
+| `GOPEED_DEFAULT_PATH` | `/app/Downloads/`            |
 
-- **[Vehikl](https://vehikl.com/)**
-- **[Tighten Co.](https://tighten.co)**
-- **[WebReinvent](https://webreinvent.com/)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel/)**
-- **[Cyber-Duck](https://cyber-duck.co.uk)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Jump24](https://jump24.co.uk)**
-- **[Redberry](https://redberry.international/laravel/)**
-- **[Active Logic](https://activelogic.com)**
-- **[byte5](https://byte5.de)**
-- **[OP.GG](https://op.gg)**
+### Aria2
 
-## Contributing
+| Variable             | Default                     |
+| -------------------- | --------------------------- |
+| `ARIA2_BASE_URL`     | `http://casaos.local:6800`  |
+| `ARIA2_TOKEN`        | RPC secret (`--rpc-secret`) |
+| `ARIA2_DEFAULT_PATH` | `/`                         |
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+### JDownloader (via MyJDownloader)
 
-## Code of Conduct
+| Variable                | Default                       |
+| ----------------------- | ----------------------------- |
+| `JDOWNLOADER_BASE_URL`  | `http://api.jdownloader.org`  |
+| `JDOWNLOADER_APP_KEY`   | `MYJDAPI_php`                 |
+| `JDOWNLOADER_USE_HTTPS` | `false`                       |
+| `JDOWNLOADER_EMAIL`     | MyJDownloader account email   |
+| `JDOWNLOADER_PASSWORD`  | MyJDownloader account password|
+| `JDOWNLOADER_DEVICE`    | Device name in MyJDownloader  |
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## Usage
 
-## Security Vulnerabilities
+### 1. Download the catalogue
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+```bash
+php artisan iptv:assets
+```
+
+This fetches the provider's movie and/or series lists and saves them as `storage/app/private/json/movies.json` and `series.json`. These local files are what you search against. Run it again whenever you want to pick up new titles.
+
+### 2. Search and export
+
+```bash
+php artisan iptv:export
+```
+
+The command walks you through:
+
+1. **Type**: Series or Movie.
+2. **Search**: type part of a title and pick from the live-filtered list. If the catalogue file doesn't exist yet, you're offered to run `iptv:assets`.
+3. **Folder name**: defaults to the provider's title. You can edit it.
+4. **Downloader**: choose one of the backends below.
+5. **Series only**: download every season, or pick specific seasons and then specific episodes.
+
+Each queued item prints its URL, target path and package name.
+
+## Downloaders
+
+| Option               | How it works                                                              |
+| -------------------- | ------------------------------------------------------------------------- |
+| `Test`               | Dry run: prints the URL and paths without downloading anything             |
+| `Gopeed`             | Creates a task through the Gopeed REST API                                |
+| `Aria2`              | Calls `aria2.addUri` over JSON-RPC (`<ARIA2_BASE_URL>/jsonrpc`)           |
+| `JDownloader`        | Adds links to a MyJDownloader device                                      |
+| `Guzzle`             | Downloads directly into `storage/` (blocks until done)                    |
+| `CurlFileDownloader` | Downloads directly into `storage/` with cURL (blocks until done)          |
+
+Pick `Test` first to check the generated paths.
+
+## Output layout
+
+Movies:
+
+```
+movies/
+└── the.matrix.[tmdbid-603]/
+    └── the.matrix.mkv
+```
+
+Series:
+
+```
+series/
+└── breaking.bad.[tmdbid-1396]/
+    └── breaking.bad.s01/
+        ├── breaking.bad.S01E01.mkv
+        └── breaking.bad.S01E02.mkv
+```
+
+Paths are relative to the downloader's base path (`GOPEED_DEFAULT_PATH`, `ARIA2_DEFAULT_PATH`, the JDownloader download folder, or `storage/` for direct downloads).
+
+## Docker
+
+A multi-stage [Dockerfile](Dockerfile) builds a PHP 8.3 FPM + Nginx image. [docker-compose.yml](docker-compose.yml) runs it on port `8001` and passes in the IPTV and downloader variables.
+
+```bash
+docker build -t iptv-exporter:v0.0.4 .
+docker compose up -d
+docker exec -it laravelapp php artisan iptv:export
+```
+
+PHP settings for the container (1 GB memory limit, 600 s execution time) are in [deploy/php.ini](deploy/php.ini).
+
+## Project structure
+
+```
+app/
+├── Console/Commands/
+│   ├── IptvAssets.php       # iptv:assets: fetch catalogue JSON
+│   └── IptvExport.php       # iptv:export: search and send to a downloader
+├── Enums/                   # IptvTypeEnum, DownloaderTypeEnum
+├── Services/
+│   ├── IptvService.php      # Xtream Codes API client
+│   ├── GopeedService.php
+│   ├── Aria2Service.php
+│   ├── JDownloaderService.php
+│   ├── GuzzleService.php
+│   └── CurlFileDownloaderService.php
+└── Botman/                  # Experimental chat bot conversation (routes disabled)
+```
+
+## Experimental: BotMan chat
+
+`app/Botman` and `BotManController` hold an early BotMan web/Telegram conversation for the same flow. Its routes are commented out in [routes/web.php](routes/web.php), and the Telegram token in [config/botman/telegram.php](config/botman/telegram.php) is a placeholder.
 
 ## License
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+MIT
