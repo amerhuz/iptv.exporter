@@ -13,7 +13,7 @@ class GopeedService
             "req" => [
                 "url" => $url,
             ],
-            "opt" => [
+            "opts" => [
                 "name" => $file_name,
                 "path" => config('services.gopeed.default_path') . $path,
                 "extra" => [
