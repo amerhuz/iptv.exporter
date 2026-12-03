@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Enums\DownloaderTypeEnum;
 use App\Enums\IptvTypeEnum;
+use App\Services\Aria2Service;
 use App\Services\CurlFileDownloaderService;
 use App\Services\GopeedService;
 use App\Services\GuzzleService;
@@ -170,7 +171,7 @@ class IptvExport extends Command
             }
         } else {
             $url = $this->getFileUrl(data_get($response->json(), 'movie_data.stream_id'), data_get($response->json(), 'movie_data.container_extension'));
-            $path = "movies/";
+            $path = "movies";
             $package = $this->getMoviePackage($folder_title, data_get($response->json(), 'info.tmdb_id', 0));
             $file_name = $this->toLowerWithSpaces($folder_title) . '.' . data_get($response->json(), 'movie_data.container_extension');
 
@@ -188,6 +189,12 @@ class IptvExport extends Command
             case DownloaderTypeEnum::GOPEED:
                 $gopeed_path = ($this->title_type === IptvTypeEnum::SERIES) ? $path : $path . '/' . $package;
                 $results = (new GopeedService)->createTask($url, $file_name, $gopeed_path);
+                $this->outputStatus($url, $path . '/' . $package, $file_name, $results);
+                break;
+
+            case DownloaderTypeEnum::ARIA2:
+                $aria_path = ($this->title_type === IptvTypeEnum::SERIES) ? $path : $path . '/' . $package;
+                $results = (new Aria2Service)->createTask($url, $file_name, $aria_path);
                 $this->outputStatus($url, $path . '/' . $package, $file_name, $results);
                 break;
 

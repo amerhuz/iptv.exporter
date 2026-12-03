@@ -54,5 +54,11 @@ return [
         'base_url' => env('GOPEED_BASE_URL', 'http://casaos.local:9999'),
         'api_key' => env('GOPEED_API_KEY'),
         'default_path' => env('GOPEED_DEFAULT_PATH', '/app/Downloads/'),
+    ],
+
+    'aria2' => [
+        'base_url' => env('ARIA2_BASE_URL', 'http://casaos.local:6800'),
+        'token' => env('ARIA2_TOKEN'),
+        'default_path' => env('ARIA2_DEFAULT_PATH', '/Downloads'),
     ]
 ];
