@@ -1,0 +1,10 @@
+#!/bin/sh
+# Keep docker-compose.yml's environment in sync with .env.example.
+# Enabled by `composer install` (git config core.hooksPath .githooks).
+
+if git diff --cached --name-only | grep -qx '.env.example'; then
+    php artisan docker:compose-env || exit 1
+    git add docker-compose.yml
+fi
+
+php artisan docker:compose-env --check || exit 1

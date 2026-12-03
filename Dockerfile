@@ -75,6 +75,12 @@ COPY --from=build /var/www/html /var/www/html
 COPY ./deploy/nginx.conf /etc/nginx/http.d/default.conf
 COPY ./deploy/php.ini "$PHP_INI_DIR/conf.d/app.ini"
 
+COPY ./deploy/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+
 WORKDIR /var/www/html
 
+# Config is read from container env vars at runtime (ZimaOS/CasaOS "Variables").
+# Never run `php artisan config:cache` in this image: it would freeze env at build time.
+ENTRYPOINT ["entrypoint.sh"]
 CMD ["sh", "-c", "nginx && php-fpm"]

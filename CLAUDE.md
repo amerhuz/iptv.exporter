@@ -12,6 +12,7 @@ A Laravel 12 (PHP 8.2+) **console-only** tool. It searches an Xtream Codes–sty
 composer install
 php artisan iptv:assets      # fetch catalogue -> storage/app/private/json/{movies,series}.json
 php artisan iptv:export      # interactive search + send to a downloader
+php artisan docker:compose-env [--check]  # regenerate docker-compose.yml env from .env.example
 ./vendor/bin/pint            # code style (Laravel Pint, default preset)
 php artisan test             # PHPUnit 11; only the stock ExampleTests exist
 ```
@@ -35,7 +36,8 @@ Both artisan commands are interactive (`laravel/prompts`: `select`, `search`, `m
   - `JDownloaderService`: vendored MyJDownloader API client (encrypted calls). It logs in inside the constructor, so constructing it makes network calls. `addLinks($links, $package, $path, $auto_start)`.
   - `GuzzleService` / `CurlFileDownloaderService`: blocking direct downloads to `storage_path($path . $file_name)`.
 - [app/Enums/](app/Enums/): class-constant "enums" (not native PHP enums) extending an empty abstract `Enum`. `DownloaderTypeEnum::ALL` drives the downloader menu, so add new backends there and in the `downloadFile()` switch.
-- [config/services.php](config/services.php): every `IPTV_*`, `GOPEED_*`, `ARIA2_*`, `JDOWNLOADER_*` setting. Also update [.env.example](.env.example), [docker-compose.yml](docker-compose.yml) and the README tables when adding one.
+- [config/services.php](config/services.php): every `IPTV_*`, `GOPEED_*`, `ARIA2_*`, `JDOWNLOADER_*` setting. When adding one, also add it to [.env.example](.env.example) with a `#` description comment directly above it, and update the README tables. Do **not** hand-edit the generated blocks in [docker-compose.yml](docker-compose.yml): run `php artisan docker:compose-env` ([app/Console/Commands/DockerComposeEnv.php](app/Console/Commands/DockerComposeEnv.php)) instead, which rewrites the text between the `# >>> generated:env` / `generated:envs` markers. The pre-commit hook in `.githooks/` does this automatically (`composer install` sets `core.hooksPath`).
+- `.env.example` deliberately holds only variables the app uses; Laravel's file-based defaults cover cache, session and so on. Everything in it becomes a ZimaOS/CasaOS "Variable".
 - `app/Botman/`, `BotManController`, `config/botman/`: experimental chat-bot version of the flow. Its routes are commented out in [routes/web.php](routes/web.php), and the conversation is mostly placeholder code.
 
 ## Path conventions
@@ -54,7 +56,10 @@ Both artisan commands are interactive (`laravel/prompts`: `select`, `search`, `m
 
 ## Deployment
 
-A multi-stage [Dockerfile](Dockerfile) builds PHP 8.3 FPM + Nginx (alpine) with [deploy/nginx.conf](deploy/nginx.conf) and [deploy/php.ini](deploy/php.ini). [docker-compose.yml](docker-compose.yml) runs the prebuilt `iptv-exporter:vX.Y.Z` image as container `laravelapp` on port 8001. Usage: `docker exec -it laravelapp php artisan iptv:export`.
+A multi-stage [Dockerfile](Dockerfile) builds PHP 8.3 FPM + Nginx (alpine) with [deploy/nginx.conf](deploy/nginx.conf), [deploy/php.ini](deploy/php.ini) and [deploy/entrypoint.sh](deploy/entrypoint.sh). The entrypoint creates and chowns the storage bind mounts and generates `APP_KEY` if it's empty. [docker-compose.yml](docker-compose.yml) is written to be imported into ZimaOS/CasaOS: it uses literal env values (no `${VAR}` interpolation, because the device has no host `.env`), `x-casaos` metadata, and bind mounts under `/DATA/AppData/iptv-exporter/`. Usage: `docker exec -it laravelapp php artisan iptv:export`.
+
+- Config is read from container env vars at runtime. **Never add `config:cache`** to the image, because it would freeze env at build time.
+- Target devices (ZimaBoard) are x86_64: build with `--platform linux/amd64` on Apple Silicon.
 
 ## Conventions
 

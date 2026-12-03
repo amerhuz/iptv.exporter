@@ -1,41 +1,143 @@
+name: iptv-exporter
+
 services:
   laravel:
-    restart: unless-stopped
+    # Change this to the image you pushed to a registry (ZimaOS must be able to pull it).
+    image: iptv-exporter:latest
     container_name: laravelapp
-    image: iptv-exporter:v0.0.4
-    #build:
-      #context: ../
-      #dockerfile: Dockerfile
-    environment:
-      #APP_NAME: ${APP_NAME}
-      #APP_ENV: ${APP_ENV}
-      #APP_DEBUG: ${APP_DEBUG}
-      APP_KEY: ${APP_KEY}
-      #APP_VERSION: ${APP_VERSION}
-      #APP_URL: ${APP_URL}
-      #DB_CONNECTION: mysql
-      #DB_HOST: database
-      #DB_PORT: 3306
-      #DB_DATABASE: ${DB_DATABASE}
-      #DB_USERNAME: ${DB_USERNAME}
-      #DB_PASSWORD: ${DB_PASSWORD}
-      IPTV_BASE_URL: ${IPTV_BASE_URL}
-      IPTV_USERNAME: ${IPTV_USERNAME}
-      IPTV_PASSWORD: ${IPTV_PASSWORD}
-      GOPEED_BASE_URL: ${GOPEED_BASE_URL}
-      #GOPEED_API_KEY: ${GOPEED_API_KEY}
-      #GOPEED_DEFAULT_PATH: ${GOPEED_DEFAULT_PATH}
-      #JDOWNLOADER_BASE_URL: ${JDOWNLOADER_BASE_URL}
-      #JDOWNLOADER_APP_KEY: ${JDOWNLOADER_APP_KEY}
-      #JDOWNLOADER_USE_HTTPS: ${JDOWNLOADER_USE_HTTPS}
-      JDOWNLOADER_EMAIL: ${JDOWNLOADER_EMAIL}
-      JDOWNLOADER_PASSWORD: ${JDOWNLOADER_PASSWORD}
-      JDOWNLOADER_DEVICE: ${JDOWNLOADER_DEVICE}
+    restart: unless-stopped
     ports:
-      - "8001:80"
-    networks:
-      - n-laravel
+      - target: 80
+        published: "8001"
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: /DATA/AppData/iptv-exporter/storage
+        target: /var/www/html/storage/app/private
+      - type: bind
+        source: /DATA/AppData/iptv-exporter/logs
+        target: /var/www/html/storage/logs
+    # Edit .env.example and run `php artisan docker:compose-env` instead of editing these blocks by hand.
+    environment:
+      # >>> generated:env (php artisan docker:compose-env) - do not edit
+      APP_KEY: ""
+      APP_ENV: "production"
+      APP_DEBUG: "false"
+      APP_TIMEZONE: "UTC"
+      LOG_CHANNEL: "stack"
+      LOG_LEVEL: "debug"
+      IPTV_BASE_URL: ""
+      IPTV_USERNAME: ""
+      IPTV_PASSWORD: ""
+      GOPEED_BASE_URL: "http://casaos.local:9999"
+      GOPEED_API_KEY: ""
+      GOPEED_DEFAULT_PATH: "/app/Downloads/"
+      ARIA2_BASE_URL: "http://casaos.local:6800"
+      ARIA2_TOKEN: ""
+      ARIA2_DEFAULT_PATH: "/Downloads"
+      JDOWNLOADER_BASE_URL: "http://api.jdownloader.org"
+      JDOWNLOADER_APP_KEY: "MYJDAPI_php"
+      JDOWNLOADER_USE_HTTPS: "false"
+      JDOWNLOADER_EMAIL: ""
+      JDOWNLOADER_PASSWORD: ""
+      JDOWNLOADER_DEVICE: ""
+      # <<< generated:env
+    x-casaos:
+      envs:
+        # >>> generated:envs (php artisan docker:compose-env) - do not edit
+        - container: APP_KEY
+          description:
+            en_us: "Laravel app key; leave empty in Docker to auto-generate on start"
+        - container: APP_ENV
+          description:
+            en_us: "Laravel environment (production or local)"
+        - container: APP_DEBUG
+          description:
+            en_us: "Show detailed errors (true or false)"
+        - container: APP_TIMEZONE
+          description:
+            en_us: "Timezone used for logs"
+        - container: LOG_CHANNEL
+          description:
+            en_us: "Log channel (stack, single, stderr)"
+        - container: LOG_LEVEL
+          description:
+            en_us: "Log level (debug, info, warning, error)"
+        - container: IPTV_BASE_URL
+          description:
+            en_us: "IPTV provider URL including port, e.g. http://example.com:80"
+        - container: IPTV_USERNAME
+          description:
+            en_us: "IPTV username"
+        - container: IPTV_PASSWORD
+          description:
+            en_us: "IPTV password"
+        - container: GOPEED_BASE_URL
+          description:
+            en_us: "Gopeed URL, e.g. http://192.168.1.10:9999"
+        - container: GOPEED_API_KEY
+          description:
+            en_us: "Gopeed API token (optional)"
+        - container: GOPEED_DEFAULT_PATH
+          description:
+            en_us: "Download folder as seen by Gopeed"
+        - container: ARIA2_BASE_URL
+          description:
+            en_us: "Aria2 RPC URL, e.g. http://192.168.1.10:6800"
+        - container: ARIA2_TOKEN
+          description:
+            en_us: "Aria2 RPC secret (--rpc-secret)"
+        - container: ARIA2_DEFAULT_PATH
+          description:
+            en_us: "Download folder as seen by Aria2"
+        - container: JDOWNLOADER_BASE_URL
+          description:
+            en_us: "MyJDownloader API URL"
+        - container: JDOWNLOADER_APP_KEY
+          description:
+            en_us: "MyJDownloader app key"
+        - container: JDOWNLOADER_USE_HTTPS
+          description:
+            en_us: "Use HTTPS for MyJDownloader (true or false)"
+        - container: JDOWNLOADER_EMAIL
+          description:
+            en_us: "MyJDownloader account email"
+        - container: JDOWNLOADER_PASSWORD
+          description:
+            en_us: "MyJDownloader account password"
+        - container: JDOWNLOADER_DEVICE
+          description:
+            en_us: "JDownloader device name"
+        # <<< generated:envs
+      ports:
+        - container: "80"
+          description:
+            en_us: Web port
+      volumes:
+        - container: /var/www/html/storage/app/private
+          description:
+            en_us: Downloaded IPTV catalogue (movies.json, series.json)
+        - container: /var/www/html/storage/logs
+          description:
+            en_us: Laravel logs
 
-networks:
-  n-laravel:
-    driver: bridge
+x-casaos:
+  architectures:
+    - amd64
+    - arm64
+  main: laravel
+  author: Amer Huzayen
+  developer: Amer Huzayen
+  category: Utilities
+  title:
+    en_us: IPTV Exporter
+  tagline:
+    en_us: Send IPTV movies and series to your download manager
+  description:
+    en_us: >-
+      Search an Xtream Codes IPTV catalogue and send titles to Gopeed, Aria2 or JDownloader
+      with Jellyfin/Emby/Plex-friendly names. Run it with
+      `docker exec -it laravelapp php artisan iptv:export`.
+  port_map: "8001"
+  scheme: http
+  index: /

@@ -22,7 +22,7 @@ php artisan key:generate
 
 ## Configuration
 
-Set these in `.env`. All the settings are listed in [config/services.php](config/services.php).
+Set these in `.env` locally, or as container environment variables in Docker (ZimaOS/CasaOS "Variables"). [.env.example](.env.example) is the single list of supported variables, and [config/services.php](config/services.php) reads them.
 
 ### IPTV provider (required)
 
@@ -46,7 +46,7 @@ Set these in `.env`. All the settings are listed in [config/services.php](config
 | -------------------- | --------------------------- |
 | `ARIA2_BASE_URL`     | `http://casaos.local:6800`  |
 | `ARIA2_TOKEN`        | RPC secret (`--rpc-secret`) |
-| `ARIA2_DEFAULT_PATH` | `/`                         |
+| `ARIA2_DEFAULT_PATH` | `/Downloads`                |
 
 ### JDownloader (via MyJDownloader)
 
@@ -122,15 +122,41 @@ Paths are relative to the downloader's base path (`GOPEED_DEFAULT_PATH`, `ARIA2_
 
 ## Docker
 
-A multi-stage [Dockerfile](Dockerfile) builds a PHP 8.3 FPM + Nginx image. [docker-compose.yml](docker-compose.yml) runs it on port `8001` and passes in the IPTV and downloader variables.
+A multi-stage [Dockerfile](Dockerfile) builds a PHP 8.3 FPM + Nginx image. All configuration comes from container environment variables at runtime: the image contains no `.env`, and `config:cache` is never run, so changing a variable only needs a container restart, not a rebuild.
+
+ZimaBoard and most NAS boxes are x86_64, so build for `linux/amd64` (this matters if you build on an Apple Silicon Mac). Push the image somewhere the device can pull from, and set that name as `image:` in [docker-compose.yml](docker-compose.yml):
 
 ```bash
-docker build -t iptv-exporter:v0.0.4 .
+docker buildx build --platform linux/amd64,linux/arm64 \
+  -t <registry>/iptv-exporter:latest --push .
+```
+
+Run it locally:
+
+```bash
 docker compose up -d
+docker exec -it laravelapp php artisan iptv:assets
 docker exec -it laravelapp php artisan iptv:export
 ```
 
-PHP settings for the container (1 GB memory limit, 600 s execution time) are in [deploy/php.ini](deploy/php.ini).
+- If `APP_KEY` is empty, [deploy/entrypoint.sh](deploy/entrypoint.sh) generates one when the container starts.
+- The catalogue (`storage/app/private`) and logs (`storage/logs`) are bind-mounted from `/DATA/AppData/iptv-exporter/`, so they survive updates.
+- PHP settings (1 GB memory limit, 600 s execution time) are in [deploy/php.ini](deploy/php.ini).
+
+### ZimaOS / CasaOS
+
+1. In the App Store choose **+ → Install a customized app**, then import [docker-compose.yml](docker-compose.yml).
+2. Fill in the **Variables** (IPTV credentials plus your downloader). Each one has a description.
+3. Use your device's IP address for downloader URLs (e.g. `http://192.168.1.10:9999`). `casaos.local` often doesn't resolve inside containers.
+4. SSH into the device and run `docker exec -it laravelapp php artisan iptv:assets`, then `iptv:export`. Both commands are interactive.
+
+### Adding a new variable
+
+The `environment:` and `x-casaos.envs` blocks in `docker-compose.yml` are generated from `.env.example`. Don't edit them by hand.
+
+1. Add the key to `.env.example` with a one-line `#` comment directly above it. That comment becomes its description in ZimaOS.
+2. Read it in [config/services.php](config/services.php).
+3. Run `php artisan docker:compose-env`, or just commit: the pre-commit hook in [.githooks/](.githooks/) (enabled by `composer install`) regenerates and stages `docker-compose.yml`. `php artisan docker:compose-env --check` exits non-zero when the file is out of date.
 
 ## Project structure
 
@@ -138,6 +164,7 @@ PHP settings for the container (1 GB memory limit, 600 s execution time) are in 
 app/
 ├── Console/Commands/
 │   ├── IptvAssets.php       # iptv:assets: fetch catalogue JSON
+│   ├── DockerComposeEnv.php # docker:compose-env: sync docker-compose.yml from .env.example
 │   └── IptvExport.php       # iptv:export: search and send to a downloader
 ├── Enums/                   # IptvTypeEnum, DownloaderTypeEnum
 ├── Services/
