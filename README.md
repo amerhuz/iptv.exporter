@@ -1,12 +1,13 @@
 # IPTV Exporter
 
-An interactive Laravel console tool that searches an Xtream Codes–style IPTV provider's movie and series catalogue and sends the chosen titles to a download manager (Gopeed, Aria2, JDownloader) or downloads them directly.
+A Laravel app that searches an Xtream Codes–style IPTV provider's movie and series catalogue and sends the chosen titles to a download manager (Gopeed, Aria2, JDownloader) or downloads them directly. Use it from a mobile-friendly web page or from the console.
 
 Files are named so that media servers like Jellyfin, Emby and Plex can match them automatically (`title.[tmdbid-123]`, `S01E02`, and so on).
 
 ## Requirements
 
-- PHP 8.2+ and Composer
+- PHP 8.2+ (with `pdo_sqlite`) and Composer
+- Node.js 20+ to build the web UI assets (`npm install && npm run build`)
 - An IPTV subscription that offers the Xtream Codes `player_api.php` API
 - At least one download backend (optional, see [Downloaders](#downloaders))
 
@@ -16,6 +17,7 @@ Files are named so that media servers like Jellyfin, Emby and Plex can match the
 git clone <repo-url> iptv.exporter
 cd iptv.exporter
 composer install
+npm install && npm run build
 cp .env.example .env
 php artisan key:generate
 ```
@@ -31,6 +33,14 @@ Set these in `.env` locally, or as container environment variables in Docker (Zi
 | `IPTV_BASE_URL` | Provider URL including port, e.g. `http://example.com:80` |
 | `IPTV_USERNAME` | Your IPTV username                            |
 | `IPTV_PASSWORD` | Your IPTV password                            |
+
+### Web UI
+
+| Variable             | Default  | Description |
+| -------------------- | -------- | ----------- |
+| `WEB_PASSWORD`       | –        | Password for the web UI. Leave empty for no login page (only on a trusted network). |
+| `DEFAULT_DOWNLOADER` | `Gopeed` | Downloader preselected in the download panel. |
+| `TMDB_API_KEY`       | –        | Optional [themoviedb.org](https://www.themoviedb.org/settings/api) API key (v3 key or v4 read access token). Adds English titles (useful for Arabic-only titles), cast photos and backdrops. |
 
 ### Gopeed
 
@@ -59,7 +69,24 @@ Set these in `.env` locally, or as container environment variables in Docker (Zi
 | `JDOWNLOADER_PASSWORD`  | MyJDownloader account password|
 | `JDOWNLOADER_DEVICE`    | Device name in MyJDownloader  |
 
-## Usage
+## Web UI
+
+Open the app in a browser (`http://<device-ip>:8001` in Docker, or `php artisan serve` locally).
+
+- **Home** shows the 10 latest movies and series. Search accepts English or Arabic and ignores Arabic diacritics and أ/إ/آ variants.
+- **Movies / Series** list every provider category as a row of posters. Filter the categories, or tap **See all** for a category's full list.
+- **Detail pages** show the plot, cast, trailer and, for series, each season with its episodes.
+- **Download buttons** are on every poster (a series poster downloads the whole series), on detail pages, on each season and on each episode. Each one opens a check panel first:
+  - edit the folder/file name, or pick a suggestion (provider name, TMDB English title, catalogue name);
+  - see exactly which files will be created;
+  - pick the downloader (`Test` is a dry run).
+  
+  **Names with Arabic letters are refused**, both in the panel and on the server.
+- **Refresh catalogue** (top right) downloads the movie and series lists again in the background and rebuilds the search index. Progress shows under the header.
+
+The search uses a SQLite index at `storage/app/private/catalogue.sqlite`, built from the JSON files. `php artisan iptv:index` rebuilds it from the existing JSON without downloading anything.
+
+## Console usage
 
 ### 1. Download the catalogue
 
@@ -67,7 +94,7 @@ Set these in `.env` locally, or as container environment variables in Docker (Zi
 php artisan iptv:assets
 ```
 
-This fetches the provider's movie and/or series lists and saves them as `storage/app/private/json/movies.json` and `series.json`. These local files are what you search against. Run it again whenever you want to pick up new titles.
+This fetches the provider's movie and/or series lists and their categories into `storage/app/private/json/` (`movies.json`, `series.json`, `movie_categories.json`, `series_categories.json`), then rebuilds the web UI's search index. Run it again whenever you want to pick up new titles. `--all` fetches both without prompting.
 
 ### 2. Search and export
 
@@ -135,12 +162,13 @@ Run it locally:
 
 ```bash
 docker compose up -d
+# then open http://localhost:8001 and press "Download catalogue", or use the console:
 docker exec -it laravelapp php artisan iptv:assets
 docker exec -it laravelapp php artisan iptv:export
 ```
 
 - If `APP_KEY` is empty, [deploy/entrypoint.sh](deploy/entrypoint.sh) generates one when the container starts.
-- The catalogue (`storage/app/private`) and logs (`storage/logs`) are bind-mounted from `/DATA/AppData/iptv-exporter/`, so they survive updates.
+- The catalogue JSON, its search index (`storage/app/private`) and logs (`storage/logs`) are bind-mounted from `/DATA/AppData/iptv-exporter/`, so they survive updates.
 - PHP settings (1 GB memory limit, 600 s execution time) are in [deploy/php.ini](deploy/php.ini).
 
 ### ZimaOS / CasaOS
@@ -148,7 +176,7 @@ docker exec -it laravelapp php artisan iptv:export
 1. In the App Store choose **+ → Install a customized app**, then import [docker-compose.yml](docker-compose.yml).
 2. Fill in the **Variables** (IPTV credentials plus your downloader). Each one has a description.
 3. Use your device's IP address for downloader URLs (e.g. `http://192.168.1.10:9999`). `casaos.local` often doesn't resolve inside containers.
-4. SSH into the device and run `docker exec -it laravelapp php artisan iptv:assets`, then `iptv:export`. Both commands are interactive.
+4. Open `http://<device-ip>:8001`, set `WEB_PASSWORD` first if other people use your network, and press **Download catalogue**. The console commands still work over SSH (`docker exec -it laravelapp php artisan iptv:export`).
 
 ### Adding a new variable
 
@@ -163,11 +191,19 @@ The `environment:` and `x-casaos.envs` blocks in `docker-compose.yml` are genera
 ```
 app/
 ├── Console/Commands/
-│   ├── IptvAssets.php       # iptv:assets: fetch catalogue JSON
+│   ├── IptvAssets.php       # iptv:assets: fetch catalogue JSON + categories, rebuild the index
+│   ├── IptvIndex.php        # iptv:index: rebuild the search index from the JSON
 │   ├── DockerComposeEnv.php # docker:compose-env: sync docker-compose.yml from .env.example
 │   └── IptvExport.php       # iptv:export: search and send to a downloader
 ├── Enums/                   # IptvTypeEnum, DownloaderTypeEnum
+├── Http/Controllers/        # Web UI: catalogue pages, download panel, refresh, login
+├── Support/                 # TitleName (prefixes, Arabic normalization), RefreshStatus
 ├── Services/
+│   ├── ExportService.php    # Naming + sending to downloaders (shared by web and console)
+│   ├── CatalogueIndexer.php # Builds the SQLite search index from the JSON
+│   ├── Catalogue.php        # Queries the search index
+│   ├── TitleDetails.php     # IPTV details + TMDB for detail pages and name suggestions
+│   ├── TmdbService.php      # Optional themoviedb.org client
 │   ├── IptvService.php      # Xtream Codes API client
 │   ├── GopeedService.php
 │   ├── Aria2Service.php

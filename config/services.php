@@ -60,5 +60,19 @@ return [
         'base_url' => env('ARIA2_BASE_URL', 'http://casaos.local:6800'),
         'token' => env('ARIA2_TOKEN'),
         'default_path' => env('ARIA2_DEFAULT_PATH', '/Downloads'),
-    ]
+    ],
+
+    // Web UI
+    'web' => [
+        // Empty = no login page (only do that on a trusted network)
+        'password' => env('WEB_PASSWORD'),
+        // Preselected downloader in the download panel (one of DownloaderTypeEnum::ALL)
+        'default_downloader' => env('DEFAULT_DOWNLOADER', 'Gopeed'),
+    ],
+
+    // Optional: English titles, cast photos and backdrops from themoviedb.org
+    'tmdb' => [
+        // v3 API key or v4 read access token
+        'api_key' => env('TMDB_API_KEY'),
+    ],
 ];

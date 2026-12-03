@@ -41,6 +41,9 @@ services:
       JDOWNLOADER_EMAIL: ""
       JDOWNLOADER_PASSWORD: ""
       JDOWNLOADER_DEVICE: ""
+      WEB_PASSWORD: ""
+      DEFAULT_DOWNLOADER: "Gopeed"
+      TMDB_API_KEY: ""
       # <<< generated:env
     x-casaos:
       envs:
@@ -108,6 +111,15 @@ services:
         - container: JDOWNLOADER_DEVICE
           description:
             en_us: "JDownloader device name"
+        - container: WEB_PASSWORD
+          description:
+            en_us: "Password for the web UI; leave empty for no login page (only on a trusted network)"
+        - container: DEFAULT_DOWNLOADER
+          description:
+            en_us: "Downloader preselected in the web UI download panel (Gopeed, Aria2, JDownloader, Guzzle, CurlFileDownloader or Test)"
+        - container: TMDB_API_KEY
+          description:
+            en_us: "Optional themoviedb.org API key (v3 key or v4 read access token): English titles, cast photos and backdrops"
         # <<< generated:envs
       ports:
         - container: "80"

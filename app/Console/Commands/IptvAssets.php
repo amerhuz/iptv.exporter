@@ -3,7 +3,9 @@
 namespace App\Console\Commands;
 
 use App\Enums\IptvTypeEnum;
+use App\Services\CatalogueIndexer;
 use App\Services\IptvService;
+use App\Support\RefreshStatus;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Storage;
 
@@ -18,61 +20,81 @@ class IptvAssets extends Command
      *
      * @var string
      */
-    protected $signature = 'iptv:assets';
+    protected $signature = 'iptv:assets {--all : Fetch movies and series without prompting (used by the web UI)}';
 
     /**
      * The console command description.
      *
      * @var string
      */
-    protected $description = 'Download IPTV assets Movies and Series JSON files to use it for search.';
+    protected $description = 'Download IPTV assets Movies and Series JSON files (and their categories) to use it for search.';
 
     /**
      * Execute the console command.
      */
     public function handle()
     {
-        $both = "Movies And Series";
-        $title_types = select(
-            label: 'Choose from the list Series/Movie/Both?',
-            options: [$both, IptvTypeEnum::MOVIE, IptvTypeEnum::SERIES],
-            default: $both,
-        );
+        $interactive = ! $this->option('all') && $this->input->isInteractive();
 
-        if($title_types === $both){
-            $title_types = IptvTypeEnum::MOVIE_SERIES;
-        } else {
-            $title_types = [$title_types];
+        $title_types = IptvTypeEnum::MOVIE_SERIES;
+        if ($interactive) {
+            $both = 'Movies And Series';
+            $choice = select(
+                label: 'Choose from the list Series/Movie/Both?',
+                options: [$both, IptvTypeEnum::MOVIE, IptvTypeEnum::SERIES],
+                default: $both,
+            );
+            $title_types = $choice === $both ? IptvTypeEnum::MOVIE_SERIES : [$choice];
         }
 
-        foreach($title_types AS $title_type){
-            switch($title_type) {
-                case IptvTypeEnum::SERIES:
-                    $file_name = 'series.json';
-                    $json_file = (new IptvService())->getSeriesList()->json();
-                    $this->saveJsonFile($file_name, $json_file);
-                    break;
+        $steps = count($title_types) * 2 + 1;
+        $step = 0;
+        $iptv = new IptvService;
 
-                case IptvTypeEnum::MOVIE:
-                    $file_name = 'movies.json';
-                    $json_file = (new IptvService())->getMovieList()->json();
-                    $this->saveJsonFile($file_name, $json_file);
-                    break;
+        try {
+            foreach ($title_types as $title_type) {
+                $files = CatalogueIndexer::FILES[$title_type];
+                $label = $title_type === IptvTypeEnum::MOVIE ? 'movies' : 'series';
+
+                RefreshStatus::update('running', "Downloading {$label} list…", ++$step, $steps);
+                $list = $title_type === IptvTypeEnum::MOVIE ? $iptv->getMovieList() : $iptv->getSeriesList();
+                $this->saveJsonFile($files['titles'], $list->json());
+                unset($list);
+
+                RefreshStatus::update('running', "Downloading {$label} categories…", ++$step, $steps);
+                $categories = $title_type === IptvTypeEnum::MOVIE ? $iptv->getMovieCategoriesList() : $iptv->getSeriesCategoriesList();
+                $this->saveJsonFile($files['categories'], $categories->json());
             }
+
+            RefreshStatus::update('running', 'Rebuilding the search index…', ++$step, $steps);
+            $stats = (new CatalogueIndexer)->build(fn ($message) => $this->line($message));
+            $summary = collect($stats)->map(fn ($s, $type) => "{$s['titles']} {$type} titles in {$s['categories']} categories")->implode(', ');
+            $this->info("Search index rebuilt: {$summary}");
+            RefreshStatus::update('done', "Catalogue updated: {$summary}", $steps, $steps);
+        } catch (\Throwable $e) {
+            RefreshStatus::update('failed', $e->getMessage(), $step, $steps);
+            $this->error($e->getMessage());
+
+            return self::FAILURE;
         }
 
-        pause('Press ENTER to continue.');
-        clear();
+        if ($interactive) {
+            pause('Press ENTER to continue.');
+            clear();
+        }
+
+        return self::SUCCESS;
     }
 
-    private function saveJsonFile($file_name, $json_file)
+    private function saveJsonFile($path, $json_file)
     {
-        $path = 'json/'.$file_name;
-        Storage::delete($path);
+        if (! is_array($json_file)) {
+            throw new \RuntimeException("The IPTV provider returned an invalid response for {$path}.");
+        }
         $contents = json_encode($json_file, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if (! Storage::put($path, $contents)) {
-            return $this->error('JSON contents could not be saved to disk.');
+            throw new \RuntimeException("{$path} could not be saved to disk.");
         }
-        $this->info($file_name.' contents saved successfully');
+        $this->info(basename($path).' contents saved successfully');
     }
 }
