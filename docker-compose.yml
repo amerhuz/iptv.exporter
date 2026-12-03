@@ -3,7 +3,7 @@ name: iptv-exporter
 services:
   laravel:
     # Change this to the image you pushed to a registry (ZimaOS must be able to pull it).
-    image: iptv-exporter:latest
+    image: amerhuz/iptv-exporter:latest
     container_name: laravelapp
     restart: unless-stopped
     ports:
