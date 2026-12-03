@@ -281,6 +281,43 @@ Alpine.data('downloadSheet', (previewUrl, sendUrl) => ({
     },
 }));
 
+// ---------------------------------------------------------------------------
+// Installable app (PWA)
+// ---------------------------------------------------------------------------
+
+// Chrome fires this (once) when the app can be installed; keep it for the Install button.
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    deferredInstall = event;
+    window.dispatchEvent(new Event('install-available'));
+});
+
+Alpine.data('installPrompt', () => ({
+    canInstall: false,
+    init() {
+        const standalone = window.matchMedia('(display-mode: standalone)').matches;
+        this.canInstall = !!deferredInstall && !standalone;
+        window.addEventListener('install-available', () => (this.canInstall = !standalone));
+        window.addEventListener('appinstalled', () => {
+            deferredInstall = null;
+            this.canInstall = false;
+        });
+    },
+    async install() {
+        if (!deferredInstall) return;
+        deferredInstall.prompt();
+        await deferredInstall.userChoice;
+        deferredInstall = null;
+        this.canInstall = false;
+    },
+}));
+
+// Only registers on HTTPS/localhost (or an origin marked secure in chrome://flags); fails quietly elsewhere.
+if ('serviceWorker' in navigator && window.isSecureContext) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}
+
 window.Alpine = Alpine;
 Alpine.plugin(collapse);
 Alpine.start();

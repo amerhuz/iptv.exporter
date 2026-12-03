@@ -86,6 +86,20 @@ Open the app in a browser (`http://<device-ip>:8001` in Docker, or `php artisan 
 
 The search uses a SQLite index at `storage/app/private/catalogue.sqlite`, built from the JSON files. `php artisan iptv:index` rebuilds it from the existing JSON without downloading anything.
 
+On phones (narrower than 640 px) the UI switches to an app layout with a bottom tab bar (Home, Movies, Series, Search). Tablets and desktops keep the normal layout. When the password is set, a login lasts 30 days (`SESSION_LIFETIME`, in minutes).
+
+### Install on Android
+
+The web UI is an installable app (PWA): it gets its own icon, opens without the browser bars, and shows an "offline" page when the server is unreachable. Chrome only installs apps from HTTPS or localhost, so on a home network over plain `http://<device-ip>:8001` you need one setting on the phone first:
+
+1. In Chrome on the phone, open `chrome://flags/#unsafely-treat-insecure-origin-as-secure`.
+2. Enter `http://<device-ip>:8001` in the box, set the flag to **Enabled**, and tap **Relaunch**.
+3. Open `http://<device-ip>:8001`, then tap **Install app** in the header, or use **⋮ → Add to Home screen → Install**.
+
+The app then appears in the app drawer. Without the flag, "Add to Home screen" only creates a shortcut that opens in a Chrome tab.
+
+**Alternative: Tailscale.** If the device and phone are on [Tailscale](https://tailscale.com), run `tailscale serve --bg 8001` on the device. It gives the app an `https://<device>.<tailnet>.ts.net` address that installs without the flag and also works away from home.
+
 ## Console usage
 
 ### 1. Download the catalogue
@@ -211,6 +225,11 @@ app/
 │   ├── GuzzleService.php
 │   └── CurlFileDownloaderService.php
 └── Botman/                  # Experimental chat bot conversation (routes disabled)
+public/
+├── manifest.webmanifest     # PWA manifest (install as an app)
+├── sw.js                    # Service worker: offline page + cached assets/icons
+├── offline.html
+└── icons/                   # App icons (icon.svg is the source)
 ```
 
 ## Experimental: BotMan chat

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- IPTV Exporter app icon (option D, classic): a film strip turning into a download arrow.
+       Full-bleed background so it also works as a maskable icon; artwork stays inside the safe zone. -->
+  <rect width="512" height="512" fill="#0a0a0a"/>
+  <rect x="192" y="112" width="128" height="168" rx="14" fill="#f5b301"/>
+  <g fill="#0a0a0a">
+    <rect x="204" y="128" width="16" height="20" rx="4"/><rect x="204" y="168" width="16" height="20" rx="4"/><rect x="204" y="208" width="16" height="20" rx="4"/><rect x="204" y="248" width="16" height="20" rx="4"/>
+    <rect x="292" y="128" width="16" height="20" rx="4"/><rect x="292" y="168" width="16" height="20" rx="4"/><rect x="292" y="208" width="16" height="20" rx="4"/><rect x="292" y="248" width="16" height="20" rx="4"/>
+    <rect x="232" y="132" width="48" height="54" rx="6"/><rect x="232" y="206" width="48" height="54" rx="6"/>
+  </g>
+  <path d="M150 276 H362 L256 378 Z" fill="#f5b301"/>
+  <rect x="160" y="394" width="192" height="24" rx="12" fill="#f5b301"/>
+</svg>

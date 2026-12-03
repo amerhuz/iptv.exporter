@@ -4,7 +4,7 @@
     $url = $isMovie ? route('movie.show', $item->iptv_id) : route('series.show', $item->iptv_id);
     $label = $isMovie ? 'Download movie' : 'Download full series';
 @endphp
-<div class="group">
+<div class="group select-none">
     <a href="{{ $url }}" class="block relative aspect-[2/3] rounded-xl overflow-hidden bg-neutral-800 ring-1 ring-white/5">
         <div class="absolute inset-0 grid place-items-center p-2 text-center text-neutral-500 text-xs" dir="auto">{{ $item->title }}</div>
         @if ($item->poster)

@@ -9,7 +9,7 @@
             <span class="text-xs text-neutral-500 shrink-0">{{ number_format($row['category']->count) }}</span>
             <a class="ml-auto text-sm text-accent shrink-0" href="{{ $categoryUrl }}">See all →</a>
         </div>
-        <div class="flex gap-3 overflow-x-auto no-scrollbar snap-x -mx-4 px-4 pb-2">
+        <div class="flex gap-3 overflow-x-auto no-scrollbar scroll-px-4 snap-x -mx-4 px-4 pb-2">
             @foreach ($row['items'] as $item)
                 <div class="snap-start shrink-0 w-28 sm:w-36">@include('partials.card', ['item' => $item])</div>
             @endforeach

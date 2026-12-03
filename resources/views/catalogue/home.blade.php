@@ -12,7 +12,7 @@
                 <h2 class="text-lg font-semibold">{{ $label }}</h2>
                 <a class="text-sm text-accent" href="{{ $allUrl }}">See all →</a>
             </div>
-            <div class="flex gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory -mx-4 px-4 pb-2">
+            <div class="flex gap-3 overflow-x-auto no-scrollbar scroll-px-4 snap-x snap-mandatory -mx-4 px-4 pb-2">
                 @foreach ($items as $item)
                     <div class="snap-start shrink-0 w-32 sm:w-40">@include('partials.card', ['item' => $item])</div>
                 @endforeach

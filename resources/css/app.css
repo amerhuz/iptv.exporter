@@ -27,6 +27,14 @@
 
 .no-scrollbar {
     scrollbar-width: none;
+    /* Swiping a poster row shouldn't trigger the browser's back gesture */
+    overscroll-behavior-x: contain;
+}
+
+/* Installed app: no iOS/Android link preview callout on long-press */
+a,
+button {
+    -webkit-touch-callout: none;
 }
 
 /* Arabic glyphs need a little more line height to avoid clipped diacritics */

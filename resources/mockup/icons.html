@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IPTV Exporter: pick an app icon</title>
+<style>
+  :root { color-scheme: dark; font-family: Inter, system-ui, -apple-system, sans-serif; }
+  body { margin: 0; background: #0a0a0a; color: #e5e5e5; }
+  header { padding: 24px 24px 8px; max-width: 1200px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; font-size: 24px; }
+  p.lead { margin: 0; color: #a3a3a3; font-size: 14px; }
+  .palettes { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; }
+  .palettes button { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 999px; border: 1px solid #404040; background: #171717; color: #e5e5e5; font: inherit; font-size: 13px; cursor: pointer; }
+  .palettes button.active { border-color: #f5b301; color: #f5b301; }
+  .swatch { width: 22px; height: 22px; border-radius: 50%; overflow: hidden; display: inline-grid; grid-template-columns: 1fr 1fr; }
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; padding: 16px 24px 48px; max-width: 1200px; margin: 0 auto; }
+  .card { background: #171717; border: 1px solid #262626; border-radius: 20px; padding: 18px; }
+  .card h2 { margin: 0; font-size: 16px; display: flex; gap: 8px; align-items: baseline; }
+  .card h2 b { color: #f5b301; font-size: 20px; }
+  .card .desc { color: #a3a3a3; font-size: 13px; margin: 2px 0 14px; }
+  .big { display: flex; gap: 16px; align-items: center; }
+  .big figure { margin: 0; text-align: center; font-size: 11px; color: #737373; }
+  .big .icon { width: 112px; height: 112px; }
+  .mask-squircle { border-radius: 26%; overflow: hidden; }
+  .mask-circle { border-radius: 50%; overflow: hidden; }
+  .mask-rounded { border-radius: 18%; overflow: hidden; }
+  .icon svg { display: block; width: 100%; height: 100%; }
+  /* Android home screen strip */
+  .home { margin-top: 16px; border-radius: 16px; padding: 14px 10px 10px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center;
+          background: linear-gradient(160deg, #1e3a5f, #3b1f4f 60%, #4a2a1a); }
+  .home .app { font-size: 11px; color: #fff; text-shadow: 0 1px 2px #000a; }
+  .home .app .icon { width: 48px; height: 48px; margin: 0 auto 4px; }
+  .home .fake { width: 48px; height: 48px; margin: 0 auto 4px; border-radius: 50%; }
+  /* browser tab + header logo */
+  .chrome { margin-top: 12px; display: flex; gap: 12px; align-items: center; }
+  .tab { display: flex; align-items: center; gap: 8px; background: #262626; border-radius: 10px 10px 0 0; padding: 7px 12px; font-size: 12px; color: #d4d4d4; min-width: 0; }
+  .tab .icon { width: 16px; height: 16px; flex: none; }
+  .logo { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
+  .logo .icon { width: 32px; height: 32px; }
+  .note { max-width: 1200px; margin: 0 auto; padding: 0 24px 32px; color: #737373; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Pick an app icon</h1>
+  <p class="lead">Six options, each shown as an Android icon (two mask shapes), on a home screen, as the browser-tab favicon and as the header logo. Switch colours with the buttons. Tell me the letter and colour you like, or what to tweak.</p>
+  <div class="palettes" id="palettes"></div>
+</header>
+<main id="grid"></main>
+<p class="note">All six are original drawings. Android crops icons to the device's shape (circle, squircle and others); the circle preview shows the tightest crop, so nothing important should be cut off there.</p>
+
+<script>
+// Every icon: 512×512, full-bleed background (works as a maskable icon), artwork inside the central safe zone.
+const PALETTES = [
+  { name: 'Classic (app colours)', bg: '#0a0a0a', fg: '#f5b301', soft: '#3a2f0b' },
+  { name: 'Yellow', bg: '#f5b301', fg: '#0a0a0a', soft: '#c98f00' },
+  { name: 'Cinema red', bg: '#b91c1c', fg: '#ffffff', soft: '#7f1d1d' },
+  { name: 'Night blue', bg: '#0f172a', fg: '#38bdf8', soft: '#1e3a5f' },
+];
+
+const ICONS = [
+  {
+    id: 'A', name: 'Retro TV', desc: 'TV set with antennas and a play button on the screen.',
+    svg: ({ bg, fg }) => `
+      <rect width="512" height="512" fill="${bg}"/>
+      <g stroke="${fg}" stroke-width="16" stroke-linecap="round"><path d="M256 196 L198 128"/><path d="M256 196 L314 128"/></g>
+      <rect x="124" y="190" width="264" height="196" rx="40" fill="${fg}"/>
+      <rect x="150" y="216" width="168" height="144" rx="24" fill="${bg}"/>
+      <path d="M215 250 L215 326 L276 288 Z" fill="${fg}"/>
+      <circle cx="352" cy="252" r="14" fill="${bg}"/><circle cx="352" cy="298" r="14" fill="${bg}"/>
+      <rect x="168" y="384" width="36" height="22" rx="8" fill="${fg}"/><rect x="308" y="384" width="36" height="22" rx="8" fill="${fg}"/>`,
+  },
+  {
+    id: 'B', name: 'Clapperboard', desc: 'Film clapperboard with a play button on the slate.',
+    svg: ({ bg, fg }) => `
+      <rect width="512" height="512" fill="${bg}"/>
+      <g transform="rotate(-16 132 214)">
+        <rect x="132" y="158" width="248" height="56" rx="12" fill="${fg}"/>
+        <g fill="${bg}"><path d="M176 158 h34 l-28 56 h-34 z"/><path d="M246 158 h34 l-28 56 h-34 z"/><path d="M316 158 h34 l-28 56 h-34 z"/></g>
+      </g>
+      <rect x="132" y="226" width="248" height="164" rx="22" fill="${fg}"/>
+      <path d="M232 266 L232 350 L298 308 Z" fill="${bg}"/>`,
+  },
+  {
+    id: 'C', name: 'Film reel', desc: 'Classic movie reel with a strip of film unrolling.',
+    svg: ({ bg, fg }) => `
+      <rect width="512" height="512" fill="${bg}"/>
+      <path d="M300 372 Q 360 402 404 380" fill="none" stroke="${fg}" stroke-width="30" stroke-linecap="round"/>
+      <circle cx="244" cy="248" r="138" fill="${fg}"/>
+      <g fill="${bg}">
+        <circle cx="244" cy="174" r="34"/><circle cx="314" cy="225" r="34"/><circle cx="287" cy="308" r="34"/>
+        <circle cx="201" cy="308" r="34"/><circle cx="174" cy="225" r="34"/><circle cx="244" cy="248" r="16"/>
+      </g>`,
+  },
+  {
+    id: 'D', name: 'Film strip + download', desc: 'A strip of film turning into a download arrow: picks a title and exports it.',
+    svg: ({ bg, fg }) => `
+      <rect width="512" height="512" fill="${bg}"/>
+      <rect x="192" y="112" width="128" height="168" rx="14" fill="${fg}"/>
+      <g fill="${bg}">
+        <rect x="204" y="128" width="16" height="20" rx="4"/><rect x="204" y="168" width="16" height="20" rx="4"/><rect x="204" y="208" width="16" height="20" rx="4"/><rect x="204" y="248" width="16" height="20" rx="4"/>
+        <rect x="292" y="128" width="16" height="20" rx="4"/><rect x="292" y="168" width="16" height="20" rx="4"/><rect x="292" y="208" width="16" height="20" rx="4"/><rect x="292" y="248" width="16" height="20" rx="4"/>
+        <rect x="232" y="132" width="48" height="54" rx="6"/><rect x="232" y="206" width="48" height="54" rx="6"/>
+      </g>
+      <path d="M150 276 H362 L256 378 Z" fill="${fg}"/>
+      <rect x="160" y="394" width="192" height="24" rx="12" fill="${fg}"/>`,
+  },
+  {
+    id: 'E', name: 'Popcorn + play', desc: 'Striped popcorn bucket with a play badge. Friendly, movie-night feel.',
+    svg: ({ bg, fg, soft }) => `
+      <rect width="512" height="512" fill="${bg}"/>
+      <g fill="${fg}">
+        <circle cx="192" cy="214" r="38"/><circle cx="244" cy="180" r="42"/><circle cx="300" cy="186" r="40"/><circle cx="336" cy="224" r="34"/><circle cx="262" cy="226" r="36"/>
+      </g>
+      <path d="M156 236 H356 L330 404 H182 Z" fill="${fg}"/>
+      <g fill="${bg}" opacity=".9"><path d="M196 236 h24 l-4 168 h-14 z"/><path d="M292 236 h24 l-14 168 h-14 z"/><path d="M244 236 h24 l-2 168 h-20 z" opacity="0"/></g>
+      <circle cx="256" cy="320" r="44" fill="${bg}"/>
+      <path d="M242 296 L242 344 L280 320 Z" fill="${fg}"/>`,
+  },
+  {
+    id: 'F', name: 'Episodes stack', desc: 'Stacked screens for seasons/episodes, with a play button on the front one.',
+    svg: ({ bg, fg }) => `
+      <rect width="512" height="512" fill="${bg}"/>
+      <rect x="196" y="120" width="192" height="128" rx="20" fill="${fg}" opacity=".35"/>
+      <rect x="160" y="152" width="208" height="138" rx="22" fill="${fg}" opacity=".6"/>
+      <rect x="124" y="186" width="224" height="152" rx="24" fill="${fg}"/>
+      <path d="M216 222 L216 302 L282 262 Z" fill="${bg}"/>
+      <rect x="216" y="338" width="40" height="30" fill="${fg}"/>
+      <rect x="176" y="364" width="120" height="22" rx="11" fill="${fg}"/>`,
+  },
+];
+
+let palette = PALETTES[0];
+const svgOf = (icon, p) => `<svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">${icon.svg(p)}</svg>`;
+const iconEl = (icon, p, mask) => `<div class="icon ${mask}">${svgOf(icon, p)}</div>`;
+
+function render() {
+  document.getElementById('palettes').innerHTML = PALETTES.map((p, i) => `
+    <button class="${p === palette ? 'active' : ''}" onclick="palette = PALETTES[${i}]; render()">
+      <span class="swatch"><span style="background:${p.bg}"></span><span style="background:${p.fg}"></span></span>${p.name}
+    </button>`).join('');
+
+  const fakeApps = ['#4285f4', '#34a853', '#ea4335'];
+  document.getElementById('grid').innerHTML = ICONS.map((icon) => `
+    <section class="card">
+      <h2><b>${icon.id}</b> ${icon.name}</h2>
+      <p class="desc">${icon.desc}</p>
+      <div class="big">
+        <figure>${iconEl(icon, palette, 'mask-squircle')}<figcaption>squircle</figcaption></figure>
+        <figure>${iconEl(icon, palette, 'mask-circle')}<figcaption>circle (tightest crop)</figcaption></figure>
+      </div>
+      <div class="home">
+        <div class="app"><div class="fake" style="background:${fakeApps[0]}"></div>Maps</div>
+        <div class="app">${iconEl(icon, palette, 'mask-circle')}IPTV</div>
+        <div class="app"><div class="fake" style="background:${fakeApps[1]}"></div>Photos</div>
+        <div class="app"><div class="fake" style="background:${fakeApps[2]}"></div>Gmail</div>
+      </div>
+      <div class="chrome">
+        <div class="tab">${iconEl(icon, palette, 'mask-rounded')}<span>IPTV Exporter</span></div>
+        <div class="logo">${iconEl(icon, palette, 'mask-rounded')}IPTV Exporter</div>
+      </div>
+    </section>`).join('');
+}
+render();
+</script>
+</body>
+</html>

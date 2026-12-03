@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Services\CatalogueIndexer;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Tests\Fixtures\Iptv;
@@ -57,7 +58,7 @@ class WebUiTest extends TestCase
     {
         $this->assertSame(
             ['movie' => ['titles' => 3, 'categories' => 2], 'series' => ['titles' => 2, 'categories' => 1]],
-            json_decode(\DB::connection('catalogue')->table('meta')->where('key', 'stats')->value('value'), true),
+            json_decode(DB::connection('catalogue')->table('meta')->where('key', 'stats')->value('value'), true),
         );
     }
 
@@ -137,6 +138,31 @@ class WebUiTest extends TestCase
         $this->postJson('/download', ['type' => 'series', 'id' => 14417, 'scope' => 'episode', 'episode_id' => '615393', 'folder_title' => 'The Ark', 'downloader' => 'Test'])
             ->assertOk()
             ->assertJsonPath('results', [['file' => 'series/the.ark.[tmdbid-47663]/the.ark.s02/the.ark.S02E01.mp4', 'ok' => true]]);
+    }
+
+    public function test_pages_link_the_app_manifest_and_tab_bar(): void
+    {
+        $this->get('/')->assertOk()->assertSee('rel="manifest" href="/manifest.webmanifest"', false)->assertSee('aria-label="Main"', false);
+
+        config(['services.web.password' => 'secret']);
+        $this->get('/login')->assertOk()->assertSee('rel="manifest" href="/manifest.webmanifest"', false);
+    }
+
+    public function test_manifest_is_installable(): void
+    {
+        $manifest = json_decode(file_get_contents(public_path('manifest.webmanifest')), true, flags: JSON_THROW_ON_ERROR);
+
+        $this->assertSame('standalone', $manifest['display']);
+        $this->assertSame('/', $manifest['start_url']);
+        $sizes = array_column($manifest['icons'], 'sizes');
+        $this->assertContains('192x192', $sizes);
+        $this->assertContains('512x512', $sizes);
+        $this->assertContains('maskable', array_column($manifest['icons'], 'purpose'));
+        foreach ($manifest['icons'] as $icon) {
+            $this->assertFileExists(public_path(ltrim($icon['src'], '/')));
+        }
+        $this->assertFileExists(public_path('sw.js'));
+        $this->assertFileExists(public_path('offline.html'));
     }
 
     public function test_password_protects_the_ui_when_set(): void
