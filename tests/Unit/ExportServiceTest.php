@@ -60,6 +60,34 @@ class ExportServiceTest extends TestCase
         $this->assertSame([], $exporter->episodeJobs(Iptv::seriesDetails(), 'The Ark', [3]));
     }
 
+    public function test_custom_root_replaces_movies_and_series_folders(): void
+    {
+        $movie = new ExportService('movie', 'kids');
+        $job = $movie->movieJob(Iptv::movieDetails(), 'Gunshot (2018)');
+        $this->assertSame('kids', $job['path']);
+        $this->assertSame('kids/gunshot.(2018).[tmdbid-545514]/gunshot.(2018).mkv', $movie->targetPath($job));
+
+        $series = new ExportService('series', 'kids');
+        $jobs = $series->episodeJobs(Iptv::seriesDetails(), 'The Ark');
+        $this->assertSame('kids/the.ark.[tmdbid-47663]/the.ark.s01/', $jobs[0]['path']);
+        $this->assertSame('kids/the.ark.[tmdbid-47663]/the.ark.s02/the.ark.S02E01.mp4', $series->targetPath($jobs[2]));
+    }
+
+    public function test_folders_are_parsed_from_config(): void
+    {
+        config(['services.downloads.folders' => ' kids, family,,kids, ../etc ,a/b, 2024 ']);
+        $this->assertSame(['kids', 'family', '2024'], ExportService::folders());
+
+        config(['services.downloads.folders' => '']);
+        $this->assertSame([], ExportService::folders());
+    }
+
+    public function test_default_root_per_type(): void
+    {
+        $this->assertSame('movies', (new ExportService('movie'))->defaultRoot());
+        $this->assertSame('series', (new ExportService('series'))->defaultRoot());
+    }
+
     public function test_test_downloader_reports_success_without_sending(): void
     {
         $exporter = new ExportService('movie');

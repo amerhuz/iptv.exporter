@@ -122,7 +122,21 @@ class IptvExport extends Command
             default: DownloaderTypeEnum::GOPEED,
         );
 
-        $this->exporter = new ExportService($this->title_type);
+        // Optional: send to an extra top-level folder (DOWNLOAD_FOLDERS) instead of movies/ or series/
+        $root = null;
+        $folders = ExportService::folders();
+        if ($folders) {
+            $default_root = (new ExportService($this->title_type))->defaultRoot();
+            // "+" keeps keys as-is (a spread would renumber numeric folder names)
+            $root = (string) select(
+                label: 'Download to which folder?',
+                options: ['' => "{$default_root} (default)"] + array_combine($folders, $folders),
+                default: '',
+            );
+            $root = $root === '' ? null : $root;
+        }
+
+        $this->exporter = new ExportService($this->title_type, $root);
 
         if ($this->title_type === IptvTypeEnum::SERIES) {
             $all_episodes = true;

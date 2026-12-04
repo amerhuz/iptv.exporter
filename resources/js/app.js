@@ -358,6 +358,7 @@ Alpine.data('downloadSheet', (previewUrl, sendUrl) => ({
     preview: null,
     folder: '',
     downloader: '',
+    root: '', // '' = movies/ or series/; else one of preview.folders (DOWNLOAD_FOLDERS)
     result: null,
     error: '',
     previewing: false,
@@ -367,7 +368,7 @@ Alpine.data('downloadSheet', (previewUrl, sendUrl) => ({
     hasArabic,
 
     async show(target) {
-        Object.assign(this, { open: true, step: 'loading', target, preview: null, result: null, error: '', folder: '' });
+        Object.assign(this, { open: true, step: 'loading', target, preview: null, result: null, error: '', folder: '', root: '' });
         try {
             this.preview = await request(previewUrl, { method: 'POST', body: target });
             this.folder = this.preview.folder;
@@ -392,10 +393,15 @@ Alpine.data('downloadSheet', (previewUrl, sendUrl) => ({
         this.folder = name;
         this.folderChanged();
     },
+    pickRoot(root) {
+        this.root = root;
+        clearTimeout(this.timer);
+        if (this.validName) this.refreshPreview();
+    },
     async refreshPreview() {
         this.previewing = true;
         try {
-            const preview = await request(previewUrl, { method: 'POST', body: { ...this.target, folder_title: this.folder.trim() } });
+            const preview = await request(previewUrl, { method: 'POST', body: { ...this.target, folder_title: this.folder.trim(), root: this.root || null } });
             this.preview.files = preview.files;
         } catch (e) {
             // Validation errors are shown inline from the client-side checks.
@@ -428,7 +434,7 @@ Alpine.data('downloadSheet', (previewUrl, sendUrl) => ({
         try {
             this.result = await request(sendUrl, {
                 method: 'POST',
-                body: { ...this.target, folder_title: this.folder.trim(), downloader: this.downloader },
+                body: { ...this.target, folder_title: this.folder.trim(), root: this.root || null, downloader: this.downloader },
             });
             this.step = 'sent';
         } catch (e) {

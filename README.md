@@ -40,6 +40,7 @@ Set these in `.env` locally, or as container environment variables in Docker (Zi
 | -------------------- | -------- | ----------- |
 | `WEB_PASSWORD`       | –        | Password for the web UI. Leave empty for no login page (only on a trusted network). |
 | `DEFAULT_DOWNLOADER` | `Gopeed` | Downloader preselected in the download panel. |
+| `DOWNLOAD_FOLDERS`   | –        | Extra download folders to choose from, comma-separated, e.g. `kids,family` (see [Output layout](#output-layout)). Empty = only `movies/` and `series/`. |
 | `TMDB_API_KEY`       | –        | Optional [themoviedb.org](https://www.themoviedb.org/settings/api) API key (v3 key or v4 read access token). Adds English titles (useful for Arabic-only titles), cast photos and backdrops. |
 | `JELLYFIN_BASE_URL`  | –        | Optional Jellyfin server URL, e.g. `http://192.168.1.10:8096`. Adds **Check Jellyfin** (see below). |
 | `JELLYFIN_API_KEY`   | –        | Jellyfin API key: Jellyfin Dashboard → API Keys → +. |
@@ -174,6 +175,19 @@ series/
         ├── breaking.bad.S01E01.mkv
         └── breaking.bad.S01E02.mkv
 ```
+
+If `DOWNLOAD_FOLDERS` is set (e.g. `kids,family`), the web download panel shows **Save to** and `iptv:export` asks *Download to which folder?*. The default is still `movies/` or `series/`. A chosen folder replaces that top level, and movies and series share it:
+
+```
+kids/
+├── the.lion.king.[tmdbid-8587]/
+│   └── the.lion.king.mkv
+└── bluey.[tmdbid-82728]/
+    └── bluey.s01/
+        └── bluey.S01E01.mkv
+```
+
+The folders must already exist in, or be creatable by, the downloader's base path. This app can't see that folder, so it doesn't check.
 
 Paths are relative to the downloader's base path (`GOPEED_DEFAULT_PATH`, `ARIA2_DEFAULT_PATH`, the JDownloader download folder, or `storage/` for direct downloads).
 

@@ -50,6 +50,8 @@ class DownloadController extends Controller
             'files' => array_map(fn ($job) => $exporter->targetPath($job), $jobs),
             'downloaders' => [...array_values(array_diff(DownloaderTypeEnum::ALL, [DownloaderTypeEnum::TEST])), DownloaderTypeEnum::TEST],
             'downloader' => $this->defaultDownloader(),
+            'folders' => ExportService::folders(),
+            'default_root' => $exporter->defaultRoot(),
         ]);
     }
 
@@ -104,6 +106,7 @@ class DownloadController extends Controller
             'jellyfin_exact' => ['nullable', 'boolean'],
             'jellyfin_path' => ['nullable', 'string', 'max:1000'],
             'downloader' => [$sending ? 'required' : 'nullable', Rule::in(DownloaderTypeEnum::ALL)],
+            'root' => ['nullable', 'string', Rule::in(ExportService::folders())],
         ]);
     }
 
@@ -112,7 +115,7 @@ class DownloadController extends Controller
      */
     private function jobs(array $data, string $folder): array
     {
-        $exporter = new ExportService($data['type']);
+        $exporter = new ExportService($data['type'], ($data['root'] ?? null) ?: null);
         $raw = $this->details->raw($data['type'], (int) $data['id']);
 
         if ($data['type'] === IptvTypeEnum::MOVIE) {

@@ -70,6 +70,12 @@ return [
         'default_downloader' => env('DEFAULT_DOWNLOADER', 'Gopeed'),
     ],
 
+    'downloads' => [
+        // Extra top-level folders under the downloader's root, comma-separated (e.g. "kids,family").
+        // Empty = movies always go to movies/ and series to series/. Parsed by ExportService::folders().
+        'folders' => env('DOWNLOAD_FOLDERS', ''),
+    ],
+
     // Optional: English titles, cast photos and backdrops from themoviedb.org
     'tmdb' => [
         // v3 API key or v4 read access token
