@@ -72,6 +72,17 @@
                 </div>
             </div>
 
+            <div x-show="preview?.folders?.length">
+                <span class="text-xs text-neutral-400">Save to</span>
+                <div class="mt-1 flex flex-wrap gap-1.5">
+                    <template x-for="r in ['', ...(preview?.folders ?? [])]" :key="r">
+                        <button type="button" @click="pickRoot(r)" class="px-3 py-1.5 rounded-full text-xs border"
+                                :class="root === r ? 'bg-accent text-neutral-950 border-accent' : 'border-neutral-700 text-neutral-300'"
+                                x-text="r || preview?.default_root"></button>
+                    </template>
+                </div>
+            </div>
+
             <div>
                 <span class="text-xs text-neutral-400">Downloader</span>
                 <div class="mt-1 flex flex-wrap gap-1.5">

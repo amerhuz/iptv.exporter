@@ -43,6 +43,7 @@ services:
       JDOWNLOADER_DEVICE: ""
       WEB_PASSWORD: ""
       DEFAULT_DOWNLOADER: "Gopeed"
+      DOWNLOAD_FOLDERS: ""
       TMDB_API_KEY: ""
       JELLYFIN_BASE_URL: ""
       JELLYFIN_API_KEY: ""
@@ -119,6 +120,9 @@ services:
         - container: DEFAULT_DOWNLOADER
           description:
             en_us: "Downloader preselected in the web UI download panel (Gopeed, Aria2, JDownloader, Guzzle, CurlFileDownloader or Test)"
+        - container: DOWNLOAD_FOLDERS
+          description:
+            en_us: "Extra download folders to choose from, comma-separated (e.g. kids,family); empty = only movies/series"
         - container: TMDB_API_KEY
           description:
             en_us: "Optional themoviedb.org API key (v3 key or v4 read access token): English titles, cast photos and backdrops"

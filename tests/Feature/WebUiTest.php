@@ -147,6 +147,22 @@ class WebUiTest extends TestCase
             ->assertJsonPath('results', [['file' => 'series/the.ark.[tmdbid-47663]/the.ark.s02/the.ark.S02E01.mp4', 'ok' => true]]);
     }
 
+    public function test_download_folders_replace_the_default_root(): void
+    {
+        config(['services.downloads.folders' => 'kids,family']);
+        $this->postJson('/download/preview', ['type' => 'movie', 'id' => 789704, 'scope' => 'movie'])
+            ->assertOk()
+            ->assertJsonPath('folders', ['kids', 'family'])
+            ->assertJsonPath('default_root', 'movies');
+
+        $this->postJson('/download', ['type' => 'series', 'id' => 14417, 'scope' => 'episode', 'episode_id' => '615393', 'folder_title' => 'The Ark', 'root' => 'kids', 'downloader' => 'Test'])
+            ->assertOk()
+            ->assertJsonPath('results', [['file' => 'kids/the.ark.[tmdbid-47663]/the.ark.s02/the.ark.S02E01.mp4', 'ok' => true]]);
+
+        $this->postJson('/download', ['type' => 'series', 'id' => 14417, 'scope' => 'episode', 'episode_id' => '615393', 'folder_title' => 'The Ark', 'root' => '../etc', 'downloader' => 'Test'])
+            ->assertStatus(422);
+    }
+
     public function test_selected_episodes_are_sent_in_order(): void
     {
         $this->postJson('/download/preview', ['type' => 'series', 'id' => 14417, 'scope' => 'selection', 'episode_ids' => ['615393', '615391', '615392']])

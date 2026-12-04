@@ -15,12 +15,35 @@ class ExportService
 
     /**
      * @param  string  $type  IptvTypeEnum::MOVIE or IptvTypeEnum::SERIES
+     * @param  string|null  $root  top-level folder from folders(); null = movies/ or series/
      */
-    public function __construct(private string $type) {}
+    public function __construct(private string $type, private ?string $root = null) {}
 
     public function type(): string
     {
         return $this->type;
+    }
+
+    /**
+     * Extra top-level download folders from DOWNLOAD_FOLDERS ("kids,family"), cleaned up.
+     * Names with path separators or ".." are dropped so a folder can't escape the downloader's root.
+     *
+     * @return list<string>
+     */
+    public static function folders(): array
+    {
+        $folders = array_map('trim', explode(',', (string) config('services.downloads.folders', '')));
+
+        return array_values(array_unique(array_filter(
+            $folders,
+            fn ($folder) => $folder !== '' && ! preg_match('#[/\\\\]|\.\.#', $folder),
+        )));
+    }
+
+    /** The default top-level folder for this type: movies or series. */
+    public function defaultRoot(): string
+    {
+        return $this->type === IptvTypeEnum::SERIES ? 'series' : 'movies';
     }
 
     /**
@@ -34,7 +57,7 @@ class ExportService
 
         return [
             'url' => $this->getFileUrl(data_get($details, 'movie_data.stream_id'), $extension),
-            'path' => 'movies',
+            'path' => $this->root ?? $this->defaultRoot(),
             'package' => $this->getMoviePackage($folder_title, data_get($details, 'info.tmdb_id', 0)),
             'file_name' => $this->toLowerWithSpaces($folder_title).'.'.$extension,
         ];
@@ -104,7 +127,7 @@ class ExportService
 
         switch ($downloader) {
             case DownloaderTypeEnum::GOPEED:
-                $results = (new GopeedService)->createTask($url, $file_name, $is_series ? $path : $path.'/'.$package);
+                $results = (new GopeedService)->createTask($url, $file_name, $is_series ? $path : $path.'/'.$package, ['type' => $this->type]);
 
                 return $this->status($url, $path.'/'.$package, $file_name, $results);
 
@@ -155,7 +178,8 @@ class ExportService
     public function getSeriesPath($title, $episode, $tmdb_id): string
     {
         return sprintf(
-            'series/%s.[tmdbid-%s]/%s.s%s/',
+            '%s/%s.[tmdbid-%s]/%s.s%s/',
+            $this->root ?? $this->defaultRoot(),
             $this->toLowerWithSpaces($title), $tmdb_id,
             $this->toLowerWithSpaces($title), sprintf('%02d', $episode['season']),
         );

@@ -80,6 +80,15 @@ if (new URLSearchParams(location.search).has('frame')) {
             <span x-text="t.l"></span>
           </a>
         </template>
+        <!-- Gopeed downloads (only tasks IPTV Exporter sent, tagged with labels.app = iptv-exporter) -->
+        <a href="#downloads" title="Gopeed downloads"
+           class="relative flex items-center gap-2 text-sm px-3 py-2 rounded-lg transition"
+           :class="route.screen === 'downloads' ? 'bg-neutral-700 ring-1 ring-[#5dc76c]/60' : 'bg-neutral-800 hover:bg-neutral-700'">
+          <img src="gopeed.svg" alt="" class="w-4 h-4">
+          <span class="hidden lg:inline">Downloads</span>
+          <span x-show="dlCount('progress')" x-text="dlCount('progress')"
+                class="absolute -top-1.5 -right-1.5 min-w-[1.15rem] h-[1.15rem] px-1 rounded-full bg-[#5dc76c] text-neutral-950 text-[10px] font-bold grid place-items-center"></span>
+        </a>
         <button @click="refresh()" :disabled="refreshing" title="Refresh catalogue"
                 class="flex items-center gap-2 text-sm px-3 py-2 rounded-lg bg-neutral-800 hover:bg-neutral-700 disabled:opacity-60">
           <svg class="w-4 h-4" :class="refreshing && 'animate-spin'" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4v6h6M20 20v-6h-6M5 13a7 7 0 0012 4M19 11A7 7 0 007 7"/></svg>
@@ -288,6 +297,126 @@ if (new URLSearchParams(location.search).has('frame')) {
       </div>
       <p x-show="results(tab).length===0" class="text-neutral-500 text-center py-16">No results. Try Arabic or English, e.g. “حب” or “noel”.</p>
       <p class="text-xs text-neutral-600 mt-6">Mockup searches about 3,300 sample titles. The real search covers all titles and ignores Arabic diacritics and أ/ا/إ variants.</p>
+    </section>
+
+    <!-- ============ GOPEED DOWNLOADS ============ -->
+    <section x-show="route.screen==='downloads'">
+      <!-- Mockup-only switcher for the states the real page can be in -->
+      <div class="mb-4 flex flex-wrap items-center gap-1.5 text-[11px]">
+        <span class="text-neutral-500">Mockup state:</span>
+        <template x-for="m in [['ok','Normal'],['empty','Nothing sent yet'],['error','Gopeed unreachable']]" :key="m[0]">
+          <button @click="dlMode = m[0]" class="px-2 py-0.5 rounded border"
+                  :class="dlMode === m[0] ? 'border-accent text-accent' : 'border-neutral-700 text-neutral-400'" x-text="m[1]"></button>
+        </template>
+      </div>
+
+      <div class="flex items-center gap-3 mb-4">
+        <img src="gopeed.svg" alt="" class="w-10 h-10 shrink-0">
+        <div class="min-w-0">
+          <h1 class="text-2xl font-bold">Downloads</h1>
+          <p class="text-xs text-neutral-500 truncate">Sent to Gopeed from IPTV Exporter<span class="hidden sm:inline"> · updates every few seconds</span></p>
+        </div>
+        <a href="http://casaos.local:9999" target="_blank" rel="noopener" class="ml-auto shrink-0 text-sm text-accent whitespace-nowrap">Gopeed ↗</a>
+      </div>
+
+      <!-- Gopeed unreachable -->
+      <div x-show="dlMode === 'error'" class="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm">
+        <p class="font-semibold text-red-300">Can't reach Gopeed</p>
+        <p class="text-red-200/80 mt-1">http://casaos.local:9999 didn't answer. Check that Gopeed is running and <code class="text-xs">GOPEED_BASE_URL</code> is right. Retrying every 15 seconds…</p>
+      </div>
+
+      <template x-if="dlMode !== 'error'">
+        <div>
+          <!-- Tabs -->
+          <div class="flex gap-1.5 mb-4 overflow-x-auto no-scrollbar">
+            <template x-for="t in [['progress','Active'],['done','Completed'],['failed','Failed']]" :key="t[0]">
+              <button @click="dlTab = t[0]" class="shrink-0 px-3 sm:px-3.5 py-2 rounded-full text-sm font-medium border flex items-center gap-2"
+                      :class="dlTab === t[0] ? 'bg-accent text-neutral-950 border-accent' : 'border-neutral-700 text-neutral-300 hover:border-neutral-500'">
+                <span x-text="t[1]"></span>
+                <span class="text-xs px-1.5 rounded-full"
+                      :class="dlTab === t[0] ? 'bg-neutral-950/15' : (t[0] === 'failed' && dlCount('failed') ? 'bg-red-500/20 text-red-300' : 'bg-neutral-800 text-neutral-400')"
+                      x-text="dlCount(t[0])"></span>
+              </button>
+            </template>
+          </div>
+
+          <!-- Summary line for in progress -->
+          <p x-show="dlTab === 'progress' && dlCount('progress')" class="text-xs text-neutral-500 mb-3"
+             x-text="`${dlTasks.filter(t => t.status === 'running').length} downloading · ${dlTasks.filter(t => ['wait','ready'].includes(t.status)).length} queued · ${dlTasks.filter(t => t.status === 'pause').length} paused · ${bytes(dlTasks.filter(t => t.status === 'running').reduce((a, t) => a + t.speed, 0))}/s total`"></p>
+
+          <!-- Empty states -->
+          <div x-show="!dlCount(dlTab)" class="text-center py-16 text-neutral-500">
+            <img src="gopeed.svg" alt="" class="w-12 h-12 mx-auto mb-3 opacity-30 grayscale">
+            <p x-text="{ progress: 'Nothing downloading right now.', done: 'No finished downloads yet.', failed: 'No failed downloads. 🎉' }[dlTab]"></p>
+            <p class="text-xs mt-1">Only files sent from IPTV Exporter appear here.</p>
+          </div>
+
+          <!-- Groups -->
+          <div class="space-y-2">
+            <template x-for="g in dlGroups(dlTab)" :key="dlTab + g.key">
+              <div class="rounded-xl bg-neutral-900 border border-neutral-800 overflow-hidden"
+                   :class="dlTab === 'failed' && 'border-red-500/30'">
+
+                <!-- Series group header (collapsible) -->
+                <button x-show="g.series" @click="dlOpen[g.key] = !dlExpanded(g)" class="w-full flex items-center gap-3 p-3 text-left hover:bg-neutral-800/50">
+                  <svg class="w-4 h-4 shrink-0 text-neutral-500 transition" :class="dlExpanded(g) && 'rotate-90'" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+                  <div class="min-w-0 flex-1">
+                    <p class="font-medium truncate font-mono text-sm" x-text="g.key"></p>
+                    <p class="text-xs text-neutral-500 truncate">
+                      <span class="text-neutral-400" x-text="g.root + '/'"></span>
+                      · <span x-text="g.seasons"></span>
+                      · <span x-text="`${g.doneAll} of ${g.totalAll} done`"></span>
+                      <span x-show="dlTab === 'progress'" x-text="`· ${g.items.length} active`"></span>
+                      <span x-show="dlTab === 'failed'" class="text-red-400" x-text="`· ${g.items.length} failed`"></span>
+                    </p>
+                  </div>
+                  <span x-show="dlTab === 'progress'" class="text-xs tabular-nums text-neutral-300" x-text="pct(g.done, g.size) + '%'"></span>
+                </button>
+                <div x-show="g.series && dlTab === 'progress'" class="h-1 bg-neutral-800 mx-3 mb-2 -mt-1 rounded overflow-hidden">
+                  <div class="h-full bg-[#5dc76c] transition-all duration-700" :style="`width:${pct(g.done, g.size)}%`"></div>
+                </div>
+
+                <!-- Rows (always shown for a movie; for a series when expanded) -->
+                <div x-show="!g.series || dlExpanded(g)" :class="g.series && 'border-t border-neutral-800'">
+                  <template x-for="t in g.items" :key="t.id">
+                    <div class="px-3 py-2.5 border-b border-neutral-800/60 last:border-0" :class="g.series && 'pl-10'">
+                      <div class="flex items-center gap-2 min-w-0">
+                        <p class="truncate text-sm font-mono" :class="t.status === 'error' ? 'text-red-300' : 'text-neutral-200'" x-text="t.name"></p>
+                        <span x-show="t.status === 'pause'" class="shrink-0 text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-neutral-800 text-neutral-400">Paused</span>
+                        <span x-show="['wait','ready'].includes(t.status)" class="shrink-0 text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-neutral-800 text-neutral-400">Queued</span>
+                        <span x-show="t.status === 'error'" class="shrink-0 text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-red-500/15 text-red-300">Failed</span>
+                        <span class="ml-auto shrink-0 text-xs tabular-nums text-neutral-400" x-show="t.status === 'running'" x-text="pct(t.downloaded, t.size) + '%'"></span>
+                      </div>
+                      <p x-show="!g.series" class="text-xs text-neutral-500 truncate font-mono" x-text="'📁 ' + t.folder + '/'"></p>
+
+                      <!-- In progress -->
+                      <template x-if="dlTab === 'progress'">
+                        <div>
+                          <div class="mt-1.5 h-1.5 rounded bg-neutral-800 overflow-hidden">
+                            <div class="h-full transition-all duration-700" :class="t.status === 'running' ? 'bg-[#5dc76c]' : 'bg-neutral-600'" :style="`width:${pct(t.downloaded, t.size)}%`"></div>
+                          </div>
+                          <p class="mt-1 text-xs text-neutral-500 tabular-nums flex gap-3">
+                            <span x-text="`${bytes(t.downloaded)} / ${bytes(t.size)}`"></span>
+                            <span x-show="t.status === 'running'" x-text="`${bytes(t.speed)}/s`"></span>
+                            <span x-show="t.status === 'running'" class="ml-auto" x-text="eta(t) + ' left'"></span>
+                          </p>
+                        </div>
+                      </template>
+                      <!-- Completed -->
+                      <p x-show="dlTab === 'done'" class="mt-0.5 text-xs text-neutral-500 tabular-nums"
+                         x-text="`✓ ${bytes(t.size)} · finished ${ago(t.doneAt)}`"></p>
+                      <!-- Failed -->
+                      <p x-show="dlTab === 'failed'" class="mt-0.5 text-xs text-neutral-500"
+                         x-text="`Stopped at ${pct(t.downloaded, t.size)}% · ${ago(t.updatedAt)} · retry it in Gopeed`"></p>
+                    </div>
+                  </template>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+      </template>
+      <p class="text-xs text-neutral-600 mt-6">View only. Pause, retry and delete stay in Gopeed. Downloads sent before this feature aren't tagged and don't appear.</p>
     </section>
 
     <!-- ============ DETAIL ============ -->
@@ -606,6 +735,39 @@ function normalize(s) {
     .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
     .normalize('NFD').replace(/[̀-ͯ]/g, ''); // é -> e
 }
+// Sample Gopeed tasks, shaped like the planned /downloads/data response
+function sampleDownloads() {
+  const now = Date.now(), min = 60000, GB = 1024 ** 3;
+  const list = [];
+  const ep = (show, root, tmdb, season, n, status, extra = {}) => {
+    const g = `${show}.[tmdbid-${tmdb}]`, name = `${show}.S${pad(season)}E${pad(n)}.mkv`;
+    const size = (1.2 + ((n * 7) % 5) / 10) * GB;
+    list.push({ id: `${show}-${season}-${n}`, name, group: g, root, season, folder: `${root}/${g}/${show}.s${pad(season)}`,
+      status, size, downloaded: status === 'done' ? size : 0, speed: 0, updatedAt: now - 5 * min, doneAt: null, ...extra });
+  };
+  const movie = (name, root, tmdb, size, status, extra = {}) => {
+    const g = `${name}.[tmdbid-${tmdb}]`;
+    list.push({ id: g, name: `${name}.mkv`, group: null, root, folder: `${root}/${g}`, status, size: size * GB,
+      downloaded: status === 'done' ? size * GB : 0, speed: 0, updatedAt: now - 3 * min, doneAt: null, ...extra });
+  };
+  // The Ark S01: 3 done, 1 running, 4 queued
+  for (let n = 1; n <= 8; n++) ep('the.ark', 'series', 47663, 1, n, n <= 3 ? 'done' : n === 4 ? 'running' : 'wait',
+    n <= 3 ? { doneAt: now - (40 - n * 10) * min } : n === 4 ? { downloaded: 1.1 * GB, speed: 4.4e6 } : {});
+  // Kids series in a DOWNLOAD_FOLDERS folder: one running, one paused
+  ep('bluey', 'kids', 82728, 2, 1, 'done', { doneAt: now - 3 * 60 * min });
+  ep('bluey', 'kids', 82728, 2, 2, 'running', { downloaded: 0.3 * GB, speed: 3.1e6 });
+  ep('bluey', 'kids', 82728, 2, 3, 'pause', { downloaded: 0.1 * GB });
+  // Movies
+  movie('the.lion.king', 'kids', 8587, 1.9, 'running', { downloaded: 0.4 * GB, speed: 3.9e6 });
+  movie('gunshot.(2018)', 'movies', 545514, 2.3, 'done', { doneAt: now - 26 * 60 * min });
+  movie('the.matrix', 'movies', 603, 4.1, 'done', { doneAt: now - 3 * 24 * 60 * min });
+  movie('noel.(2019)', 'family', 609242, 1.6, 'error', { downloaded: 0.7 * GB, updatedAt: now - 50 * min });
+  // Breaking Bad: finished season, one failed episode
+  for (let n = 1; n <= 7; n++) ep('breaking.bad', 'series', 1396, 1, n, n === 5 ? 'error' : 'done',
+    n === 5 ? { downloaded: 0.2 * GB, updatedAt: now - 2 * 60 * min } : { doneAt: now - (2 * 24 * 60 - n * 20) * min });
+  return list;
+}
+
 // Mirrors IptvExport::toLowerWithSpaces
 const dots = (t) => t.toLowerCase().replaceAll(' ', '.');
 const pad = (n) => String(n).padStart(2, '0');
@@ -642,12 +804,14 @@ function app() {
     sel: {}, lib: {}, jf: { state: 'idle' }, jfRun: 0, PEOPLE: window.PEOPLE || [], workFilter: 'all', bioOpen: false, options: null, jfResult: 'found', anchor: null, pressTimer: null, longPressed: false,
     sheet: null, refreshing: false, refreshDone: false, refreshStep: 0, updatedAt: 'today 21:02',
     downloaders: ['Gopeed', 'Aria2', 'JDownloader', 'Guzzle', 'CurlFileDownloader', 'Test'],
+    dlTab: 'progress', dlMode: 'ok', dlOpen: {}, dlTasks: sampleDownloads(),
 
     init() {
       window.__app = this;
       this.$watch('query', () => { const o = this.tab === 'movie' ? 'series' : 'movie'; if (!this.results(this.tab).length && this.results(o).length) this.tab = o; });
       window.addEventListener('hashchange', () => this.parse());
       this.parse();
+      setInterval(() => this.dlTick(), 1000); // simulates the real page polling Gopeed
     },
 
     // ---- Hash routing (so the phone's back button works) ----
@@ -665,6 +829,7 @@ function app() {
       else if (kind === 'genre') this.route = { screen: 'genre', type: a, genre: b };
       else if (kind === 'person') { this.route = { screen: 'person', pid: +a }; this.workFilter = 'all'; this.bioOpen = false; }
       else if (kind === 'people') this.route = { screen: 'people', name: a };
+      else if (kind === 'downloads') { this.route = { screen: 'downloads' }; if (a) this.dlTab = a; } // #downloads/done
       else if (kind === 'search') { this.route = { screen: 'search' }; if (normalize(this.query) !== normalize(a || '')) this.query = a || ''; this.$nextTick(() => { if (!this.results(this.tab).length) this.tab = this.tab === 'movie' ? 'series' : 'movie'; }); }
       else this.route = { screen: 'home' };
       if (this.route.screen !== 'categories' || prev.type !== this.route.type) { this.catShown = 10; this.catFilter = ''; }
@@ -898,6 +1063,50 @@ function app() {
       if (c.ext) b.push(c.ext.toUpperCase());
       return b;
     },
+
+    // ---- Gopeed downloads ----
+    dlBucket(t) { return t.status === 'done' ? 'done' : t.status === 'error' ? 'failed' : 'progress'; },
+    dlCount(tab) { return this.dlMode === 'ok' ? this.dlTasks.filter(t => this.dlBucket(t) === tab).length : 0; },
+    // Series episodes grouped under the show folder; each movie is its own group
+    dlGroups(tab) {
+      if (this.dlMode !== 'ok') return [];
+      const groups = new Map();
+      for (const t of this.dlTasks.filter(t => this.dlBucket(t) === tab)) {
+        const key = t.group || t.id;
+        if (!groups.has(key)) {
+          const all = this.dlTasks.filter(x => x.group && x.group === t.group);
+          const seasons = [...new Set(all.map(x => x.season))].sort().map(n => 'S' + pad(n));
+          groups.set(key, { key, series: !!t.group, root: t.root, items: [],
+            seasons: seasons.length > 2 ? `${seasons[0]}–${seasons.at(-1)}` : seasons.join(', '),
+            doneAll: all.filter(x => x.status === 'done').length, totalAll: all.length,
+            // Bar = whole season(s), so it agrees with "4 of 8 done"
+            done: all.reduce((n, x) => n + x.downloaded, 0), size: all.reduce((n, x) => n + x.size, 0) });
+        }
+        const g = groups.get(key);
+        g.items.push(t);
+      }
+      // Newest activity first
+      return [...groups.values()].sort((a, b) => Math.max(...b.items.map(t => t.updatedAt)) - Math.max(...a.items.map(t => t.updatedAt)));
+    },
+    // Series groups start open in In progress / Failed, closed in Completed
+    dlExpanded(g) { return this.dlOpen[g.key] ?? this.dlTab !== 'done'; },
+    dlTick() {
+      const now = Date.now();
+      for (const t of this.dlTasks.filter(t => t.status === 'running')) {
+        t.speed = Math.max(1.5e6, t.speed * (0.85 + Math.random() * 0.3));
+        t.downloaded = Math.min(t.size, t.downloaded + t.speed * 10); // sped up for the mockup
+        t.updatedAt = now;
+        if (t.downloaded >= t.size) {
+          Object.assign(t, { status: 'done', speed: 0, doneAt: now });
+          const next = this.dlTasks.find(x => x.group === t.group && x.status === 'wait');
+          if (next) Object.assign(next, { status: 'running', speed: 4e6, updatedAt: now });
+        }
+      }
+    },
+    pct(a, b) { return b ? Math.floor(a / b * 100) : 0; },
+    bytes(n) { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return (i >= 2 ? n.toFixed(1) : Math.round(n)) + ' ' + u[i]; },
+    eta(t) { const s = (t.size - t.downloaded) / (t.speed * 10); return s < 60 ? `${Math.ceil(s)}s` : s < 3600 ? `${Math.round(s / 60)}m` : `${Math.floor(s / 3600)}h ${Math.round(s % 3600 / 60)}m`; },
+    ago(ts) { const m = Math.round((Date.now() - ts) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; },
 
     refresh() {
       this.refreshing = true; this.refreshDone = false; this.refreshStep = 0;

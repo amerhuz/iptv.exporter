@@ -358,6 +358,7 @@ Alpine.data('downloadSheet', (previewUrl, sendUrl) => ({
     preview: null,
     folder: '',
     downloader: '',
+    root: '', // '' = movies/ or series/; else one of preview.folders (DOWNLOAD_FOLDERS)
     result: null,
     error: '',
     previewing: false,
@@ -367,7 +368,7 @@ Alpine.data('downloadSheet', (previewUrl, sendUrl) => ({
     hasArabic,
 
     async show(target) {
-        Object.assign(this, { open: true, step: 'loading', target, preview: null, result: null, error: '', folder: '' });
+        Object.assign(this, { open: true, step: 'loading', target, preview: null, result: null, error: '', folder: '', root: '' });
         try {
             this.preview = await request(previewUrl, { method: 'POST', body: target });
             this.folder = this.preview.folder;
@@ -392,10 +393,15 @@ Alpine.data('downloadSheet', (previewUrl, sendUrl) => ({
         this.folder = name;
         this.folderChanged();
     },
+    pickRoot(root) {
+        this.root = root;
+        clearTimeout(this.timer);
+        if (this.validName) this.refreshPreview();
+    },
     async refreshPreview() {
         this.previewing = true;
         try {
-            const preview = await request(previewUrl, { method: 'POST', body: { ...this.target, folder_title: this.folder.trim() } });
+            const preview = await request(previewUrl, { method: 'POST', body: { ...this.target, folder_title: this.folder.trim(), root: this.root || null } });
             this.preview.files = preview.files;
         } catch (e) {
             // Validation errors are shown inline from the client-side checks.
@@ -428,7 +434,7 @@ Alpine.data('downloadSheet', (previewUrl, sendUrl) => ({
         try {
             this.result = await request(sendUrl, {
                 method: 'POST',
-                body: { ...this.target, folder_title: this.folder.trim(), downloader: this.downloader },
+                body: { ...this.target, folder_title: this.folder.trim(), root: this.root || null, downloader: this.downloader },
             });
             this.step = 'sent';
         } catch (e) {
@@ -436,6 +442,117 @@ Alpine.data('downloadSheet', (previewUrl, sendUrl) => ({
             this.error = e.message;
             this.step = 'error';
         }
+    },
+}));
+
+// ---------------------------------------------------------------------------
+// Gopeed downloads (only tasks this app sent, labelled app=iptv-exporter)
+// ---------------------------------------------------------------------------
+
+// Polls /downloads/data: every 3 s while something is active, 15 s otherwise or after an error; paused in hidden tabs.
+Alpine.data('downloadsPage', (dataUrl) => ({
+    state: 'loading', // loading | ok | error
+    error: '',
+    tab: 'active', // active | done | failed
+    tasks: [],
+    counts: { active: 0, done: 0, failed: 0, downloading: 0 },
+    open: {},
+    timer: null,
+
+    init() {
+        this.load();
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) this.load();
+        });
+    },
+    async load() {
+        clearTimeout(this.timer);
+        try {
+            const data = await request(dataUrl);
+            Object.assign(this, { tasks: data.tasks, counts: data.counts, state: 'ok', error: '' });
+            window.dispatchEvent(new CustomEvent('gopeed-counts', { detail: data.counts }));
+        } catch (e) {
+            Object.assign(this, { state: 'error', error: e.message });
+        }
+        if (!document.hidden) this.timer = setTimeout(() => this.load(), this.state === 'ok' && this.counts.active ? 3000 : 15000);
+    },
+    get summary() {
+        const n = (statuses) => this.tasks.filter((t) => statuses.includes(t.status)).length;
+        const speed = this.tasks.filter((t) => t.status === 'running').reduce((a, t) => a + t.speed, 0);
+        return `${n(['running'])} downloading · ${n(['wait', 'ready'])} queued · ${n(['pause'])} paused · ${this.bytes(speed)}/s total`;
+    },
+    // Series episodes grouped under their show folder (newest activity first); each movie is its own group.
+    get groups() {
+        const groups = new Map();
+        for (const t of this.tasks.filter((t) => t.bucket === this.tab)) {
+            const key = t.group || t.id;
+            if (!groups.has(key)) {
+                const all = t.group ? this.tasks.filter((x) => x.group === t.group && x.root === t.root) : [t];
+                const seasons = [...new Set(all.map((x) => x.season).filter((s) => s !== null))].sort((a, b) => a - b).map((s) => 'S' + pad2(s));
+                groups.set(key, {
+                    key,
+                    series: !!t.group,
+                    root: t.root,
+                    items: [],
+                    seasons: seasons.length > 2 ? `${seasons[0]}–${seasons.at(-1)}` : seasons.join(', '),
+                    doneAll: all.filter((x) => x.status === 'done').length,
+                    totalAll: all.length,
+                    // The bar covers the whole show, so it agrees with "3 of 8 done"
+                    done: all.reduce((n, x) => n + x.downloaded, 0),
+                    size: all.reduce((n, x) => n + x.size, 0),
+                });
+            }
+            groups.get(key).items.push(t);
+        }
+        return [...groups.values()];
+    },
+    // Series groups start open in Active / Failed and closed in Completed
+    expanded(g) {
+        return this.open[g.key] ?? this.tab !== 'done';
+    },
+    toggle(g) {
+        this.open[g.key] = !this.expanded(g);
+    },
+    pct(a, b) {
+        return b ? Math.min(100, Math.floor((a / b) * 100)) : 0;
+    },
+    bytes(n) {
+        const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+        let i = 0;
+        while (n >= 1024 && i < 4) (n /= 1024), i++;
+        return (i >= 2 ? n.toFixed(1) : Math.round(n)) + ' ' + units[i];
+    },
+    eta(t) {
+        if (!t.speed || !t.size) return '';
+        const s = (t.size - t.downloaded) / t.speed;
+        return s < 60 ? `${Math.ceil(s)}s` : s < 3600 ? `${Math.round(s / 60)}m` : `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m`;
+    },
+    ago(ms) {
+        if (!ms) return '';
+        const m = Math.round((Date.now() - ms) / 60000);
+        return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
+    },
+}));
+
+// Header button badge: files not finished yet (downloading, queued or paused; Gopeed runs one at a time,
+// so "downloading" alone would nearly always be 1). The downloads page pushes fresh counts;
+// elsewhere it checks every 30 s while the tab is visible.
+Alpine.data('gopeedBadge', (dataUrl) => ({
+    active: 0,
+    init() {
+        window.addEventListener('gopeed-counts', (e) => (this.active = e.detail.active));
+        if (location.pathname === new URL(dataUrl, location.href).pathname.replace(/\/data$/, '')) return; // the page polls
+        const tick = async () => {
+            if (!document.hidden) {
+                try {
+                    this.active = (await request(dataUrl)).counts.active;
+                } catch (e) {
+                    this.active = 0;
+                }
+            }
+            setTimeout(tick, 30000);
+        };
+        tick();
     },
 }));
 
