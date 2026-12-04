@@ -90,6 +90,7 @@ class CatalogueController extends Controller
             'type' => $type,
             'filter' => $filter,
             'all' => $this->catalogue->categories($type),
+            'genres' => $this->genreChips($type),
             'shown_count' => $all->count(),
             'total' => $this->catalogue->totals()[$type] ?? 0,
         ] + compact('rows', 'next', 'remaining'));
@@ -125,7 +126,43 @@ class CatalogueController extends Controller
             return view('catalogue.error', ['message' => 'Could not load this title from the IPTV provider: '.$e->getMessage()]);
         }
 
-        return view('catalogue.show', ['title' => $title, 'jellyfin' => (new JellyfinService)->configured()]);
+        // Only link genres that have a page for this type.
+        $genre_slugs = $this->catalogue->ready() ? $this->catalogue->genres($request->route('type'), 1)->pluck('slug')->flip()->all() : [];
+
+        return view('catalogue.show', ['title' => $title, 'jellyfin' => (new JellyfinService)->configured(), 'genreSlugs' => $genre_slugs]);
+    }
+
+    /** One genre of one type (movie Drama and series Drama are separate pages). */
+    public function genre(Request $request, string $slug)
+    {
+        $type = $request->route('type');
+        if (! $this->catalogue->ready()) {
+            return redirect()->route('home');
+        }
+        $genre = $this->catalogue->genre($type, $slug) ?? abort(404);
+        $page = max(1, (int) $request->query('page', 1));
+        $items = $this->catalogue->genreItems($type, $slug, $page, self::GRID_PAGE);
+        $route = $type === IptvTypeEnum::MOVIE ? 'movies.genre' : 'series.genre';
+        $next = $page * self::GRID_PAGE < $genre->count ? route($route, ['slug' => $slug, 'page' => $page + 1, 'partial' => 1]) : null;
+
+        if ($request->boolean('partial')) {
+            return view('partials.grid-items', compact('items', 'next'));
+        }
+
+        return view('catalogue.category', [
+            'type' => $type,
+            'category' => (object) ['name' => $genre->name, 'count' => $genre->count],
+            'subtitle' => $type === IptvTypeEnum::MOVIE ? 'movies' : 'series',
+        ] + compact('items', 'next'));
+    }
+
+    /** Genres with at least 5 titles; a small catalogue with almost none that big shows them all. */
+    private function genreChips(string $type)
+    {
+        $genres = $this->catalogue->genres($type, 1);
+        $big = $genres->where('count', '>=', 5)->values();
+
+        return $big->count() >= 3 ? $big : $genres;
     }
 
     private function hasJson(): bool

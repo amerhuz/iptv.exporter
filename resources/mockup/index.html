@@ -7,6 +7,7 @@
 <!-- MOCKUP ONLY: CDN assets. The real app will self-host via Vite. -->
 <script src="https://cdn.tailwindcss.com?plugins=line-clamp"></script>
 <script src="sample-data.js"></script>
+<script src="person-data.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@alpinejs/collapse@3.x.x/dist/cdn.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -47,6 +48,8 @@ if (new URLSearchParams(location.search).has('frame')) {
   <div class="bg-accent text-neutral-950 text-xs font-semibold text-center py-1 px-2">
     Static mockup with sample data. Nothing is downloaded.
     <a href="?frame" class="underline ml-1 hidden sm:inline">Phone preview</a>
+    <span class="ml-1">· Person pages:</span>
+    <template x-for="p in PEOPLE" :key="p.id"><a :href="'#person/' + p.id" class="underline ml-1" x-text="p.name"></a></template>
   </div>
 
   <!-- Header -->
@@ -131,7 +134,20 @@ if (new URLSearchParams(location.search).has('frame')) {
         </label>
       </div>
 
+      <!-- Genre chips (movies: TMDB genres; series: provider genres mapped to English) -->
+      <div class="mb-1 flex items-baseline gap-2"><h2 class="text-sm font-semibold text-neutral-300">Genres</h2>
+        <span class="text-[11px] text-neutral-600" x-show="route.type==='movie'">sample counts in the mockup</span></div>
+      <div class="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 pb-4 mb-1">
+        <template x-for="g in genres(route.type)" :key="'g' + g.name">
+          <a :href="`#genre/${route.type}/${encodeURIComponent(g.name)}`"
+             class="shrink-0 text-xs px-3 py-1.5 rounded-full bg-neutral-800 text-neutral-200 hover:bg-accent hover:text-neutral-950 whitespace-nowrap">
+            <span x-text="g.name"></span> <span class="opacity-60 ml-0.5" x-text="short(g.count)"></span>
+          </a>
+        </template>
+      </div>
+
       <!-- Category chips: quick jump -->
+      <h2 class="text-sm font-semibold text-neutral-300 mb-1">Categories</h2>
       <div class="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 pb-4 mb-2">
         <template x-for="c in filteredCats" :key="'chip' + c.id">
           <a :href="`#category/${route.type}/${c.id}`"
@@ -184,6 +200,77 @@ if (new URLSearchParams(location.search).has('frame')) {
       </template>
     </section>
 
+    <!-- ============ ONE GENRE (per type: movie Drama is not series Drama) ============ -->
+    <section x-show="route.screen==='genre'">
+      <a :href="'#categories/' + route.type" class="text-sm text-neutral-400 hover:text-accent">← <span x-text="route.type==='movie' ? 'Movies' : 'Series'"></span></a>
+      <div class="flex items-baseline gap-3 mt-2 mb-5">
+        <h1 class="text-2xl font-bold"><span x-text="route.genre"></span> <span class="text-neutral-500 font-normal" x-text="route.type==='movie' ? 'movies' : 'series'"></span></h1>
+        <span class="text-sm text-neutral-500" x-text="fmt(genreItems().length) + ' in the sample'"></span>
+      </div>
+      <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-7 gap-3">
+        <template x-for="item in genreItems().slice(0, 60)" :key="item.id">
+          <div x-html="cardHtml(item)"></div>
+        </template>
+      </div>
+      <p class="text-xs text-neutral-600 mt-6">The real page loads every title in this genre, newest first, 30 at a time.</p>
+    </section>
+
+    <!-- ============ PERSON (TMDB filmography, matched to the catalogue) ============ -->
+    <section x-show="route.screen==='person' && person">
+      <template x-if="person">
+        <div>
+          <div class="flex gap-4 items-start">
+            <img :src="person.photo" x-show="person.photo" class="w-24 sm:w-32 aspect-[2/3] object-cover rounded-xl bg-neutral-800 shrink-0">
+            <div class="min-w-0">
+              <h1 class="text-2xl font-bold" x-text="person.name"></h1>
+              <p class="text-sm text-neutral-400" x-text="[person.department, person.birthday && ('Born ' + person.birthday), person.place].filter(Boolean).join(' · ')"></p>
+              <p class="text-sm text-neutral-300 mt-2 whitespace-pre-line" :class="bioOpen ? '' : 'line-clamp-4'" x-text="person.bio"></p>
+              <button x-show="person.bio && person.bio.length > 240" @click="bioOpen = !bioOpen" class="text-sm text-accent mt-1" x-text="bioOpen ? 'Less' : 'More'"></button>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 mt-5 mb-4">
+            <template x-for="f in [{k:'all', l:'All'}, {k:'available', l:'Available only'}]" :key="f.k">
+              <button @click="workFilter = f.k" class="px-3 py-1.5 rounded-full text-sm border"
+                      :class="workFilter===f.k ? 'bg-accent text-neutral-950 border-accent' : 'border-neutral-700 text-neutral-300'"
+                      x-text="f.l + ' (' + personWorks().filter(w => f.k==='all' || w.copies.length).length + ')'"></button>
+            </template>
+          </div>
+
+          <template x-for="sec in personSections()" :key="sec.label">
+            <div class="mb-8" x-show="sec.works.length">
+              <h2 class="text-lg font-semibold mb-3"><span x-text="sec.label"></span> <span class="text-sm text-neutral-500 font-normal" x-text="sec.works.length"></span></h2>
+              <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-7 gap-3">
+                <template x-for="w in sec.works" :key="sec.label + w.type + w.tmdb">
+                  <button @click="w.copies.length && (options = w)" class="text-left group" :class="w.copies.length ? '' : 'cursor-default'">
+                    <div class="relative aspect-[2/3] rounded-xl overflow-hidden bg-neutral-800 ring-1 ring-white/5" :class="w.copies.length ? '' : 'opacity-40 grayscale'">
+                      <div class="absolute inset-0 grid place-items-center p-2 text-center text-neutral-500 text-xs" x-text="w.title"></div>
+                      <img x-show="w.poster" :src="w.poster" loading="lazy" class="absolute inset-0 w-full h-full object-cover" onerror="this.remove()">
+                      <span x-show="w.copies.length" class="absolute bottom-1.5 left-1.5 right-1.5 text-center text-[11px] font-bold px-1.5 py-1 rounded-md bg-accent text-neutral-950"
+                            x-text="w.copies.length === 1 ? 'Available' : `Available · ${w.copies.length} options`"></span>
+                    </div>
+                    <p class="mt-1.5 text-sm leading-snug line-clamp-2" :class="w.copies.length ? '' : 'text-neutral-500'" x-text="w.title"></p>
+                    <p class="text-[11px] text-neutral-500 line-clamp-1" x-text="[w.year, w.roles.join(', ')].filter(Boolean).join(' · ')"></p>
+                    <p x-show="!w.copies.length" class="text-[11px] text-neutral-600">Not in catalogue</p>
+                  </button>
+                </template>
+              </div>
+            </div>
+          </template>
+        </div>
+      </template>
+    </section>
+
+    <!-- ============ PEOPLE fallback (name without a TMDB id): series cast/director text ============ -->
+    <section x-show="route.screen==='people'">
+      <h1 class="text-2xl font-bold" dir="auto" x-text="route.name"></h1>
+      <p class="text-sm text-neutral-500 mb-5">No TMDB profile for this name, so this lists series whose cast or director mentions it (movies have no cast in the catalogue).</p>
+      <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-7 gap-3">
+        <template x-for="item in peopleItems()" :key="item.id"><div x-html="cardHtml(item)"></div></template>
+      </div>
+      <p x-show="!peopleItems().length" class="text-neutral-500 py-10 text-center">No series in the sample mention this name.</p>
+    </section>
+
     <!-- ============ SEARCH ============ -->
     <section x-show="route.screen==='search'">
       <div class="flex items-center gap-2 mb-4">
@@ -228,7 +315,11 @@ if (new URLSearchParams(location.search).has('frame')) {
               </div>
               <h1 class="text-xl sm:text-3xl font-bold leading-tight" dir="auto" x-text="current.title"></h1>
               <p class="text-sm text-neutral-400 mt-1" dir="auto" x-text="current.d.name && strip(current.d.name) !== current.title ? strip(current.d.name) : ''"></p>
-              <p class="text-sm text-neutral-400" dir="auto" x-text="current.d.genre || current.genre"></p>
+              <div class="flex flex-wrap gap-1.5 mt-1.5">
+                <template x-for="g in titleGenres(current)" :key="g">
+                  <a :href="`#genre/${current.type}/${encodeURIComponent(g)}`" class="text-xs px-2 py-0.5 rounded-full border border-neutral-700 text-neutral-300 hover:border-accent hover:text-accent" x-text="g"></a>
+                </template>
+              </div>
             </div>
           </div>
 
@@ -264,15 +355,15 @@ if (new URLSearchParams(location.search).has('frame')) {
           <div class="mt-8" x-show="castList(current).length || current.d.director">
             <div class="px-4 flex items-baseline gap-3 mb-3">
               <h2 class="text-lg font-semibold">Cast</h2>
-              <span class="text-xs text-neutral-500" x-show="current.d.director" dir="auto">Director: <span x-text="current.d.director"></span></span>
+              <span class="text-xs text-neutral-500" x-show="current.d.director" dir="auto">Director: <a class="text-neutral-300 underline decoration-neutral-600 hover:text-accent" :href="personHref(current.d.director)" x-text="current.d.director"></a></span>
             </div>
             <div class="flex gap-4 overflow-x-auto no-scrollbar px-4 pb-2">
               <template x-for="(name, i) in castList(current)" :key="name + i">
-                <div class="shrink-0 w-20 text-center">
-                  <div class="w-16 h-16 mx-auto rounded-full grid place-items-center text-lg font-semibold text-neutral-950"
+                <a :href="personHref(name)" class="shrink-0 w-20 text-center group">
+                  <div class="w-16 h-16 mx-auto rounded-full grid place-items-center text-lg font-semibold text-neutral-950 group-hover:ring-2 ring-accent"
                        :style="`background:${avatarColor(name)}`" x-text="initials(name)"></div>
-                  <p class="mt-1.5 text-xs leading-tight line-clamp-2" dir="auto" x-text="name"></p>
-                </div>
+                  <p class="mt-1.5 text-xs leading-tight line-clamp-2 group-hover:text-accent" dir="auto" x-text="name"></p>
+                </a>
               </template>
             </div>
             <p class="px-4 text-[11px] text-neutral-600 mt-1">Names come from the IPTV provider. With <code>TMDB_API_KEY</code> set, photos and character names come from TMDB.</p>
@@ -301,7 +392,7 @@ if (new URLSearchParams(location.search).has('frame')) {
             <!-- mockup only -->
             <div class="flex gap-1.5 text-[11px] text-neutral-500 items-center">
               <span>Mockup Jellyfin answer:</span>
-              <template x-for="r in ['found','missing','error']" :key="r">
+              <template x-for="r in ['found','found (other naming)','missing','error']" :key="r">
                 <button @click="jfResult=r" class="px-2 py-0.5 rounded border" :class="jfResult===r ? 'border-accent text-accent' : 'border-neutral-700'" x-text="r"></button>
               </template>
             </div>
@@ -358,6 +449,45 @@ if (new URLSearchParams(location.search).has('frame')) {
     </section>
   </main>
 
+  <!-- ============ OPTIONS SHEET: catalogue copies of one work ============ -->
+  <div x-show="options" x-transition.opacity class="fixed inset-0 z-40 bg-black/60" @click="options = null"></div>
+  <div x-show="options" x-transition:enter="transition duration-200" x-transition:enter-start="translate-y-full sm:translate-y-4 sm:opacity-0"
+       class="fixed z-40 inset-x-0 bottom-0 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:bottom-6 sm:w-[32rem] bg-neutral-900 border border-neutral-800 rounded-t-2xl sm:rounded-2xl shadow-2xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] max-h-[85vh] overflow-y-auto">
+    <template x-if="options">
+      <div>
+        <div class="w-10 h-1 rounded bg-neutral-700 mx-auto mb-3 sm:hidden"></div>
+        <div class="flex items-start gap-3">
+          <img :src="options.poster" x-show="options.poster" class="w-12 aspect-[2/3] rounded object-cover bg-neutral-800">
+          <div class="min-w-0 flex-1">
+            <p class="font-semibold" x-text="options.title + (options.year ? ` (${options.year})` : '')"></p>
+            <p class="text-xs text-neutral-500" x-text="`${options.copies.length} ${options.copies.length === 1 ? 'copy' : 'copies'} in your catalogue · pick one`"></p>
+          </div>
+          <button @click="options = null" class="text-neutral-500 hover:text-neutral-200 p-1">✕</button>
+        </div>
+        <ul class="mt-4 space-y-2">
+          <template x-for="c in options.copies" :key="c.id">
+            <li class="rounded-xl border border-neutral-800 bg-neutral-950 p-3">
+              <div class="flex flex-wrap items-center gap-1.5 mb-1.5">
+                <template x-for="b in copyBadges(c)" :key="b">
+                  <span class="text-[11px] font-semibold px-1.5 py-0.5 rounded" :class="b === '4K' ? 'bg-accent text-neutral-950' : 'bg-neutral-800 text-neutral-200'" x-text="b"></span>
+                </template>
+              </div>
+              <p class="text-sm truncate" dir="auto" x-text="c.title"></p>
+              <p class="text-[11px] text-neutral-500 truncate" dir="auto" x-text="c.categories.join(' · ')"></p>
+              <div class="flex gap-2 mt-2.5">
+                <a :href="`#${options.type}/${c.id}`" @click="options = null" class="flex-1 text-center text-sm py-2 rounded-lg bg-neutral-800 hover:bg-neutral-700">Open</a>
+                <button @click="const w = options; options = null; download(get(w.type, c.id), {scope: w.type})"
+                        class="flex-1 flex items-center justify-center gap-1.5 text-sm py-2 rounded-lg bg-accent text-neutral-950 font-semibold">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg> Download
+                </button>
+              </div>
+            </li>
+          </template>
+        </ul>
+      </div>
+    </template>
+  </div>
+
   <!-- ============ DOWNLOAD SHEET: check name -> send -> result ============ -->
   <div x-show="sheet" x-transition.opacity class="fixed inset-0 z-40 bg-black/60" @click="if (sheet.state !== 'sending') sheet=null"></div>
   <div x-show="sheet" x-transition:enter="transition duration-200" x-transition:enter-start="translate-y-full sm:translate-y-4 sm:opacity-0"
@@ -412,6 +542,8 @@ if (new URLSearchParams(location.search).has('frame')) {
               </template>
             </div>
           </div>
+
+          <p x-show="sheet.jfHint" class="text-xs rounded-lg bg-amber-500/10 text-amber-300 px-3 py-2" x-text="sheet.jfHint"></p>
 
           <!-- Path preview -->
           <div>
@@ -485,10 +617,29 @@ for (const type of ['movie', 'series']) for (const raw of S.items[type]) {
   ITEMS[type][raw.id] = { ...raw, type, prefix: m ? m[1] : '', title: strip(raw.name), _n: normalize(raw.name) };
 }
 
+// Make every catalogue copy from the person data openable/downloadable in the mockup
+for (const p of (window.PEOPLE || [])) for (const w of p.works) for (const c of w.copies) {
+  ITEMS[w.type][c.id] ??= { id: c.id, name: c.name, title: c.title, prefix: c.prefix, poster: c.poster, tmdb: String(w.tmdb), ext: c.ext, type: w.type, _n: normalize(c.name) };
+}
+// Provider genre names (TMDB, in several languages) -> English
+const GENRE_MAP = Object.fromEntries(Object.entries({
+  'Drama': ['drame', 'dram', 'dramma', 'драма', 'דרמה', 'drama'],
+  'Comedy': ['comédie', 'komödie', 'komedi', 'комедия', 'commedia', 'comedia'],
+  'Crime': ['krimi', 'suç', 'crimine', 'криминал'],
+  'Mystery': ['mystère', 'gizem', 'mistero'],
+  'Documentary': ['documentaire', 'belgesel', 'dokumentarfilm', 'documentario'],
+  'Family': ['familial', 'aile', 'famiglia', 'familie'],
+  'Sci-Fi & Fantasy': ['science-fiction & fantastique', 'bilim kurgu & fantazi', 'sci-fi & fantasy'],
+  'Action & Adventure': ['aksiyon & macera', 'action & adventure'],
+  'Animation': ['animazione', 'animasyon', 'animation'],
+  'Kids': ['enfants', 'çocuklar'],
+  'War & Politics': ['guerre & politique', 'savaş & politik'],
+}).flatMap(([en, alts]) => alts.map(a => [a, en])));
+
 function app() {
   return {
     S, route: { screen: 'home' }, query: '', tab: 'movie', catFilter: '', catShown: 10,
-    sel: {}, lib: {}, jf: { state: 'idle' }, jfRun: 0, jfResult: 'found', anchor: null, pressTimer: null, longPressed: false,
+    sel: {}, lib: {}, jf: { state: 'idle' }, jfRun: 0, PEOPLE: window.PEOPLE || [], workFilter: 'all', bioOpen: false, options: null, jfResult: 'found', anchor: null, pressTimer: null, longPressed: false,
     sheet: null, refreshing: false, refreshDone: false, refreshStep: 0, updatedAt: 'today 21:02',
     downloaders: ['Gopeed', 'Aria2', 'JDownloader', 'Guzzle', 'CurlFileDownloader', 'Test'],
 
@@ -511,6 +662,9 @@ function app() {
       if (kind === 'categories') this.route = { screen: 'categories', type: a };
       else if (kind === 'category') this.route = { screen: 'category', type: a, cat: b };
       else if (kind === 'movie' || kind === 'series') this.route = { screen: 'detail', type: kind, id: a };
+      else if (kind === 'genre') this.route = { screen: 'genre', type: a, genre: b };
+      else if (kind === 'person') { this.route = { screen: 'person', pid: +a }; this.workFilter = 'all'; this.bioOpen = false; }
+      else if (kind === 'people') this.route = { screen: 'people', name: a };
       else if (kind === 'search') { this.route = { screen: 'search' }; if (normalize(this.query) !== normalize(a || '')) this.query = a || ''; this.$nextTick(() => { if (!this.results(this.tab).length) this.tab = this.tab === 'movie' ? 'series' : 'movie'; }); }
       else this.route = { screen: 'home' };
       if (this.route.screen !== 'categories' || prev.type !== this.route.type) { this.catShown = 10; this.catFilter = ''; }
@@ -607,7 +761,10 @@ function app() {
     },
     // One tap opens the name check; nothing is sent until "Send" is pressed.
     download(item, opts) {
-      this.sheet = { item, opts, folder: this.folderTitle(item), downloader: 'Gopeed', state: 'confirm' };
+      const f = this.route.screen === 'detail' && item === this.current || (this.current && item.id === this.current.id) ? this.jf.folder : null;
+      const jf = f && f.exact && !this.hasArabic(f.title) ? f.title : null;
+      this.sheet = { item, opts, folder: jf || this.folderTitle(item), downloader: 'Gopeed', state: 'confirm', jfFolder: jf,
+        jfHint: f && !f.exact ? `Jellyfin's folder is "${f.path.split('/').pop()}", which this app's naming can't reproduce. Files will go to a new folder.` : '' };
     },
 
     // ---- Series selection ----
@@ -655,13 +812,18 @@ function app() {
     checkJellyfin() {
       this.jf = { state: 'checking' };
       setTimeout(() => {
-        const result = this.jfResult, lib = {}, sel = {};
+        const result = this.jfResult.startsWith('found') ? 'found' : this.jfResult, lib = {}, sel = {};
         if (this.current.type === 'series') {
           const all = this.allEps();
           if (result === 'found') all.forEach((e, i) => i < all.length - 2 ? lib[e.id] = true : sel[e.id] = true);
           this.lib = lib; if (result === 'found') this.sel = sel;
         }
-        this.jf = { state: 'done', result }; this.jfRun++;
+        // The folder Jellyfin already uses: ours ("the.ark.(2023).[tmdbid-1]") can be reused exactly; others can't.
+        const t = this.folderTitle(this.current);
+        const folder = result !== 'found' ? null
+          : this.jfResult === 'found' ? { title: dots(t), exact: true }
+          : { title: t.replace(/\s*\(US\)/, ''), exact: false, path: `/media/${this.current.type === 'movie' ? 'movies' : 'shows'}/${t.replace(/\s*\(US\)/, '')} [tmdbid-${this.current.tmdb}]` };
+        this.jf = { state: 'done', result, folder }; this.jfRun++;
       }, 600);
     },
     libCount() { return Object.keys(this.lib).length; },
@@ -678,6 +840,7 @@ function app() {
       const d = (S.details[item.type] || {})[item.id] || {};
       const list = [];
       const add = (label, name, hint) => { if (name ? !list.some(x => x.name === name) : true) list.push({ label, name, hint }); };
+      if (this.sheet && this.sheet.item === item && this.sheet.jfFolder) add('Jellyfin folder', this.sheet.jfFolder);
       if (d.name) add('Provider name', strip(d.name));
       add('Catalogue name', item.title);
       if (item.tmdb && item.tmdb !== '0') add('TMDB English title', '', `needs TMDB_API_KEY (id ${item.tmdb})`);
@@ -687,6 +850,54 @@ function app() {
     // Wrap each path part in <bdi> so Arabic names don't reorder the whole path
     bidiName(seg) { return seg.split('.').map(x => `<bdi>${x.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))}</bdi>`).join('.'); },
     bidiPath(p) { return (p || '').split('/').map(seg => this.bidiName(seg)).join('<span class="text-neutral-600">/</span>'); },
+
+    // ---- Genres ----
+    genreName(raw) { return GENRE_MAP[raw.toLowerCase()] || raw; },
+    splitGenres(text) { return (text || '').split(/\s*[\/,|،]\s*/).map(x => x.trim()).filter(Boolean).map(g => this.genreName(g)); },
+    // Mockup only: sample movies have no genre, so give each a stable pseudo-random TMDB genre
+    movieGenres(it) { const G = (window.GENRES || {}).movie || []; const n = +it.tmdb || +it.id; return G.length ? [G[n % G.length], G[(n >> 3) % G.length]].filter((g, i, a) => a.indexOf(g) === i) : []; },
+    titleGenres(it) { return it.type === 'movie' ? this.movieGenres(it) : this.splitGenres((it.d && it.d.genre) || it.genre); },
+    genres(type) {
+      const counts = {};
+      if (type === 'series') for (const [raw, n] of Object.entries((window.GENRES || {}).seriesRaw || {})) { const g = this.genreName(raw); counts[g] = (counts[g] || 0) + n; }
+      else for (const it of Object.values(ITEMS.movie)) for (const g of this.movieGenres(it)) counts[g] = (counts[g] || 0) + 35;
+      return Object.entries(counts).filter(([, n]) => n >= 5).sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count }));
+    },
+    genreItems() {
+      const { type, genre } = this.route;
+      return Object.values(ITEMS[type] || {}).filter(it => this.titleGenres(it).includes(genre)).sort((a, b) => (b.added || 0) - (a.added || 0));
+    },
+    short(n) { return n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(n); },
+
+    // ---- People ----
+    get person() { return this.route.screen === 'person' ? this.PEOPLE.find(p => p.id === this.route.pid) : null; },
+    personWorks() { return this.person ? this.person.works : []; },
+    personSections() {
+      const shown = this.personWorks().filter(w => this.workFilter === 'all' || w.copies.length);
+      const acted = shown.filter(w => w.roles.some(r => r !== 'Director'));
+      const sections = [
+        { label: 'Movies', works: acted.filter(w => w.type === 'movie') },
+        { label: 'Series', works: acted.filter(w => w.type === 'series') },
+        { label: 'Directed', works: shown.filter(w => w.roles.includes('Director')) },
+      ];
+      // Directors: their own work first
+      return this.person.department === 'Directing' ? [sections[2], sections[0], sections[1]] : sections;
+    },
+    // Real app links by TMDB person id; the mockup only has two people, others use the name fallback.
+    personHref(name) { const p = this.PEOPLE.find(p => p.name.toLowerCase() === (name || '').toLowerCase()); return p ? `#person/${p.id}` : `#people/${encodeURIComponent(name)}`; },
+    peopleItems() {
+      const q = normalize(this.route.name || '');
+      return Object.values(ITEMS.series).filter(it => { const d = S.details.series[it.id] || {}; return normalize(`${d.cast || ''} ${d.director || ''}`).includes(q); });
+    },
+    // Badges for one catalogue copy: provider prefix (AR-SUB, 4K-AR, FR…), 4K, file type
+    copyBadges(c) {
+      const b = [];
+      if (c.prefix) b.push(c.prefix);
+      if (/4K|UHD/i.test(c.prefix + ' ' + c.categories.join(' ') + ' ' + c.name) && !b.includes('4K')) b.push('4K');
+      if (/HDR/i.test(c.name + ' ' + c.categories.join(' '))) b.push('HDR');
+      if (c.ext) b.push(c.ext.toUpperCase());
+      return b;
+    },
 
     refresh() {
       this.refreshing = true; this.refreshDone = false; this.refreshStep = 0;

@@ -26,4 +26,16 @@ class JellyfinServiceTest extends TestCase
         $this->assertSame('the ark', JellyfinService::nameKey('The  Ark'));
         $this->assertSame('', JellyfinService::nameKey(null));
     }
+
+    public function test_folder_title_is_exact_only_for_our_naming(): void
+    {
+        $this->assertSame(['title' => 'the.ark.(2023)', 'exact' => true, 'path' => '/tv/the.ark.(2023).[tmdbid-1]'],
+            JellyfinService::folderTitle('Series', '/tv/the.ark.(2023).[tmdbid-1]/', 1));
+        $this->assertSame(['title' => 'The Ark (2023)', 'exact' => false, 'path' => '/tv/The Ark (2023) [tmdbid-1]'],
+            JellyfinService::folderTitle('Series', '/tv/The Ark (2023) [tmdbid-1]', 1));
+        // Movies: the folder holding the file
+        $this->assertSame('gunshot.(2018)', JellyfinService::folderTitle('Movie', '/movies/gunshot.(2018).[tmdbid-545514]/gunshot.(2018).mkv', 545514)['title']);
+        $this->assertTrue(JellyfinService::folderTitle('Movie', '/movies/gunshot.(2018).[tmdbid-545514]/gunshot.(2018).mkv', 545514)['exact']);
+        $this->assertNull(JellyfinService::folderTitle('Series', '', 1));
+    }
 }

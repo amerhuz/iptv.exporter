@@ -24,7 +24,7 @@ class JellyfinService
      *
      * @param  string  $kind  Series or Movie
      * @param  list<string>  $names
-     * @return array{id: string, name: string, matched_by: string}|null
+     * @return array{id: string, name: string, path: string, matched_by: string}|null
      */
     public function findItem(string $kind, int $tmdb_id, array $names): ?array
     {
@@ -85,6 +85,26 @@ class JellyfinService
         return $keys;
     }
 
+    /**
+     * The folder title Jellyfin's copy uses, so new downloads can go to the same folder.
+     * Series: the series folder; movies: the folder holding the file. `exact` is true when this app's naming
+     * (ExportService: lowercase, spaces -> dots, ".[tmdbid-N]") produces that same folder name again.
+     *
+     * @return array{title: string, exact: bool, path: string}|null
+     */
+    public static function folderTitle(string $kind, string $path, int $tmdb_id): ?array
+    {
+        $path = rtrim(str_replace('\\', '/', $path), '/');
+        $folder = basename($kind === 'Movie' ? dirname($path) : $path);
+        if ($path === '' || $folder === '' || $folder === '.') {
+            return null;
+        }
+        $title = trim(preg_replace('/[.\s]*\[tmdbid-\d+\]$/i', '', $folder), ' .');
+        $exact = $tmdb_id > 0 && (new ExportService($kind === 'Movie' ? 'movie' : 'series'))->toLowerWithSpaces($title).".[tmdbid-{$tmdb_id}]" === $folder;
+
+        return ['title' => $title, 'exact' => $exact, 'path' => $path];
+    }
+
     /** "The Ark (2023) (US)" -> "the ark" */
     public static function nameKey(?string $name): string
     {
@@ -106,7 +126,7 @@ class JellyfinService
 
     private function match(array $item, string $matched_by): array
     {
-        return ['id' => (string) $item['Id'], 'name' => (string) ($item['Name'] ?? ''), 'matched_by' => $matched_by];
+        return ['id' => (string) $item['Id'], 'name' => (string) ($item['Name'] ?? ''), 'path' => (string) ($item['Path'] ?? ''), 'matched_by' => $matched_by];
     }
 
     private function client(): PendingRequest

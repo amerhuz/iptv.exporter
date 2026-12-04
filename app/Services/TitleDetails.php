@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\IptvTypeEnum;
+use App\Support\Genres;
 use App\Support\TitleName;
 use Illuminate\Support\Facades\Cache;
 
@@ -62,11 +63,13 @@ class TitleDetails
             'backdrop' => $backdrop,
             'plot' => trim($info['plot'] ?? ($info['description'] ?? '')) ?: ($tmdb['overview'] ?? ''),
             'genre' => $info['genre'] ?? '',
+            // English genre names (TMDB when available) for the genre chips
+            'genres' => ! empty($tmdb['genres']) ? array_map([Genres::class, 'canonical'], array_column($tmdb['genres'], 'name')) : Genres::split($info['genre'] ?? ''),
             'year' => substr((string) $release, 0, 4) ?: TitleName::year($catalogue_name),
             'rating' => (float) ($info['rating'] ?? ($row->rating ?? 0)),
             'duration' => $this->duration($info['duration'] ?? ''),
             'resolution' => $this->resolution($info['video']['height'] ?? null),
-            'director' => $info['director'] ?? '',
+            ...$this->director($info, $tmdb, $is_series),
             'cast' => $this->cast($info, $tmdb),
             'trailer' => ($info['youtube_trailer'] ?? '') ?: $this->tmdbTrailer($tmdb),
             'tmdb_id' => $tmdb_id,
@@ -110,6 +113,23 @@ class TitleDetails
         return $suggestions[0]['name'] ?? '';
     }
 
+    /**
+     * Director name and TMDB person id (for the person page link). TMDB wins when it knows the director,
+     * because only then is there an id; TV shows use the creator.
+     *
+     * @return array{director: string, director_id: ?int}
+     */
+    private function director(array $info, ?array $tmdb, bool $is_series): array
+    {
+        $person = $is_series
+            ? ($tmdb['created_by'][0] ?? null)
+            : collect($tmdb['credits']['crew'] ?? [])->firstWhere('job', 'Director');
+
+        return $person
+            ? ['director' => (string) $person['name'], 'director_id' => (int) $person['id']]
+            : ['director' => trim((string) ($info['director'] ?? '')), 'director_id' => null];
+    }
+
     private function tmdbName(?array $tmdb, bool $is_series): string
     {
         if (! $tmdb) {
@@ -133,12 +153,13 @@ class TitleDetails
     }
 
     /**
-     * @return list<array{name: string, character: string, photo: ?string}>
+     * @return list<array{id: ?int, name: string, character: string, photo: ?string}>
      */
     private function cast(array $info, ?array $tmdb): array
     {
         if (! empty($tmdb['credits']['cast'])) {
             return collect($tmdb['credits']['cast'])->take(15)->map(fn ($c) => [
+                'id' => $c['id'] ?? null,
                 'name' => $c['name'] ?? '',
                 'character' => $c['character'] ?? '',
                 'photo' => TmdbService::image($c['profile_path'] ?? null),
@@ -149,7 +170,7 @@ class TitleDetails
         $names = preg_split('/\s*[,،]\s*|\s{2,}/u', trim($info['cast'] ?? ($info['actors'] ?? '')), -1, PREG_SPLIT_NO_EMPTY);
 
         return collect($names)->map(fn ($n) => trim($n, " .\t"))->filter()->unique()->take(15)
-            ->map(fn ($n) => ['name' => $n, 'character' => '', 'photo' => null])->values()->all();
+            ->map(fn ($n) => ['id' => null, 'name' => $n, 'character' => '', 'photo' => null])->values()->all();
     }
 
     private function seasons(array $raw): array

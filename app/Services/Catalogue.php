@@ -87,6 +87,98 @@ class Catalogue
             ->get();
     }
 
+    /** Genres of one type with at least $min titles, biggest first. */
+    public function genres(string $type, int $min = 5): Collection
+    {
+        if (! $this->hasTable('genres')) {
+            return collect();
+        }
+
+        return $this->db()->table('genres')->where('type', $type)->where('count', '>=', $min)->orderByDesc('count')->get();
+    }
+
+    public function genre(string $type, string $slug): ?object
+    {
+        return $this->hasTable('genres') ? $this->db()->table('genres')->where('type', $type)->where('slug', $slug)->first() : null;
+    }
+
+    public function genreItems(string $type, string $slug, int $page = 1, int $per_page = 30): Collection
+    {
+        return $this->db()->table('genre_title as gt')
+            ->join('titles as t', fn ($j) => $j->on('t.type', '=', 'gt.type')->on('t.iptv_id', '=', 'gt.iptv_id'))
+            ->where('gt.type', $type)
+            ->where('gt.slug', $slug)
+            ->orderByDesc('gt.added_at')
+            ->forPage($page, $per_page)
+            ->select('t.*')
+            ->get();
+    }
+
+    /** @return list<int> distinct TMDB ids of all movies */
+    public function movieTmdbIds(): array
+    {
+        return $this->db()->table('titles')->where('type', 'movie')->where('tmdb', '!=', '0')
+            ->distinct()->pluck('tmdb')->map(fn ($id) => (int) $id)->filter()->values()->all();
+    }
+
+    /**
+     * Every catalogue copy of the given TMDB works, with category names.
+     *
+     * @param  array<string, list<int>>  $ids  type => TMDB ids
+     * @return array<string, list<object>> "type:tmdb" => copies
+     */
+    public function copiesByTmdb(array $ids): array
+    {
+        $copies = collect();
+        foreach ($ids as $type => $tmdb_ids) {
+            foreach (array_chunk(array_values(array_unique(array_map('strval', $tmdb_ids))), 500) as $chunk) {
+                $copies = $copies->concat($this->titles($type)->whereIn('tmdb', $chunk)->orderByDesc('added_at')->get());
+            }
+        }
+        if ($copies->isEmpty()) {
+            return [];
+        }
+
+        $categories = [];
+        foreach ($copies->groupBy('type') as $type => $rows) {
+            foreach ($rows->pluck('iptv_id')->chunk(500) as $chunk) {
+                $this->db()->table('category_title as ct')
+                    ->join('categories as c', fn ($j) => $j->on('c.type', '=', 'ct.type')->on('c.id', '=', 'ct.category_id'))
+                    ->where('ct.type', $type)->whereIn('ct.iptv_id', $chunk->all())
+                    ->select('ct.iptv_id', 'c.name')->get()
+                    ->each(function ($row) use (&$categories, $type) {
+                        $categories[$type.':'.$row->iptv_id][] = $row->name;
+                    });
+            }
+        }
+
+        return $copies
+            ->each(fn ($copy) => $copy->categories = array_values(array_unique($categories[$copy->type.':'.$copy->iptv_id] ?? [])))
+            ->groupBy(fn ($copy) => $copy->type.':'.$copy->tmdb)
+            ->map(fn ($group) => $group->values()->all())
+            ->all();
+    }
+
+    /** Series whose cast or director mentions every word of $name (movies have no cast in the catalogue). */
+    public function seriesByPerson(string $name, int $limit = 90): Collection
+    {
+        $words = array_filter(explode(' ', TitleName::normalize($name)));
+        if (! $words || ! $this->db()->getSchemaBuilder()->hasColumn('titles', 'people')) {
+            return collect();
+        }
+        $builder = $this->titles('series');
+        foreach ($words as $word) {
+            $builder->where('people', 'like', '%'.addcslashes($word, '%_\\').'%');
+        }
+
+        return $builder->orderByDesc('added_at')->limit($limit)->get();
+    }
+
+    private function hasTable(string $table): bool
+    {
+        return $this->db()->getSchemaBuilder()->hasTable($table);
+    }
+
     private function searchQuery(string $type, string $query): Builder
     {
         $builder = $this->titles($type);

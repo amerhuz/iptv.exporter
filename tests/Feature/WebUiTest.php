@@ -14,6 +14,8 @@ class WebUiTest extends TestCase
 {
     private string $index;
 
+    private string $tmdbStore;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -21,8 +23,10 @@ class WebUiTest extends TestCase
 
         // Never touch the real catalogue, provider, downloaders or TMDB.
         $this->index = tempnam(sys_get_temp_dir(), 'catalogue');
+        $this->tmdbStore = sys_get_temp_dir().'/tmdb-'.uniqid().'.sqlite'; // created by iptv:genres when needed
         config([
             'database.connections.catalogue.database' => $this->index,
+            'database.connections.tmdb.database' => $this->tmdbStore,
             'services.iptv.base_url' => 'http://iptv.test',
             'services.iptv.username' => 'user',
             'services.iptv.password' => 'pass',
@@ -53,6 +57,7 @@ class WebUiTest extends TestCase
     protected function tearDown(): void
     {
         @unlink($this->index);
+        @unlink($this->tmdbStore);
         parent::tearDown();
     }
 
@@ -209,7 +214,8 @@ class WebUiTest extends TestCase
 
         $this->postJson('/jellyfin/check', ['type' => 'series', 'id' => 14417])
             ->assertOk()
-            ->assertJson(['found' => true, 'matched_by' => 'path', 'in_library' => ['615391', '615392']]);
+            ->assertJson(['found' => true, 'matched_by' => 'path', 'in_library' => ['615391', '615392']])
+            ->assertJsonPath('folder', ['title' => 'the.ark', 'exact' => true, 'path' => '/media/series/the.ark.[tmdbid-47663]']);
     }
 
     public function test_jellyfin_problems_are_reported_without_failing(): void
@@ -233,6 +239,76 @@ class WebUiTest extends TestCase
         $this->postJson('/jellyfin/check', ['type' => 'movie', 'id' => 789704])
             ->assertOk()
             ->assertJson(['found' => true, 'name' => 'Gunshot', 'matched_by' => 'name']);
+    }
+
+    public function test_preview_reuses_the_jellyfin_folder_when_our_naming_matches_it(): void
+    {
+        $target = ['type' => 'series', 'id' => 14417, 'scope' => 'selection', 'episode_ids' => ['615393']];
+
+        $this->postJson('/download/preview', $target + ['jellyfin_folder' => 'the.ark', 'jellyfin_exact' => true, 'jellyfin_path' => '/media/series/the.ark.[tmdbid-47663]'])
+            ->assertOk()
+            ->assertJsonPath('folder', 'the.ark')
+            ->assertJsonPath('suggestions.0', ['label' => 'Jellyfin folder', 'name' => 'the.ark', 'arabic' => false])
+            ->assertJsonPath('jellyfin_hint', null)
+            ->assertJsonPath('files', ['series/the.ark.[tmdbid-47663]/the.ark.s02/the.ark.S02E01.mp4']);
+
+        $this->postJson('/download/preview', $target + ['jellyfin_folder' => 'The Ark', 'jellyfin_exact' => false, 'jellyfin_path' => '/media/shows/The Ark [tmdbid-47663]'])
+            ->assertOk()
+            ->assertJsonPath('folder', 'The Ark (2023) (US)')
+            ->assertJsonPath('jellyfin_hint', "Jellyfin's folder is \"The Ark [tmdbid-47663]\", which this app's naming can't recreate. Files will go to a new folder.");
+    }
+
+    public function test_series_genres_are_merged_across_languages_and_kept_per_type(): void
+    {
+        $this->get('/series')->assertOk()->assertSee('Genres')->assertSee('/series/genre/drama', false);
+        $this->get('/series/genre/drama')->assertOk()->assertSeeInOrder(['Drama', 'series', 'حب اسود', 'The Ark (2023) (US)']);
+        $this->get('/series/genre/sci-fi-and-fantasy')->assertOk()->assertSee('The Ark')->assertDontSee('حب اسود');
+        $this->get('/movies/genre/drama')->assertNotFound(); // no movie genres before iptv:genres
+    }
+
+    public function test_movie_genres_come_from_tmdb_once(): void
+    {
+        config(['services.tmdb.api_key' => 'k']);
+        Http::fake([
+            'api.themoviedb.org/3/movie/545514*' => Http::response(['id' => 545514, 'genres' => [['id' => 80, 'name' => 'Crime'], ['id' => 18, 'name' => 'Drama']]]),
+            'api.themoviedb.org/3/movie/1723884*' => Http::response(['status_code' => 34], 404),
+        ]);
+
+        $this->artisan('iptv:genres')->assertSuccessful();
+        $this->artisan('iptv:genres')->expectsOutput('All movie genres are already fetched.')->assertSuccessful();
+        Http::assertSentCount(2); // one request per movie, none on the second run
+
+        $this->get('/movies/genre/drama')->assertOk()->assertSee('عيار ناري')->assertDontSee('Plankton')->assertDontSee('The Ark');
+        $this->get('/movies')->assertOk()->assertSee('/movies/genre/crime', false);
+    }
+
+    public function test_person_page_lists_the_whole_filmography_with_catalogue_copies(): void
+    {
+        config(['services.tmdb.api_key' => 'k']);
+        Http::fake(['api.themoviedb.org/3/person/99*' => Http::response([
+            'id' => 99, 'name' => 'Some Actor', 'known_for_department' => 'Acting', 'biography' => 'Bio.', 'profile_path' => '/p.jpg',
+            'combined_credits' => [
+                'cast' => [
+                    ['id' => 545514, 'media_type' => 'movie', 'title' => 'Gunshot', 'release_date' => '2018-10-03', 'character' => 'Khaled', 'poster_path' => '/g.jpg'],
+                    ['id' => 47663, 'media_type' => 'tv', 'name' => 'The Ark', 'first_air_date' => '2023-02-01', 'character' => 'Lane'],
+                    ['id' => 1, 'media_type' => 'movie', 'title' => 'Unknown Film', 'release_date' => '2001-01-01', 'character' => ''],
+                ],
+                'crew' => [['id' => 47663, 'media_type' => 'tv', 'name' => 'The Ark', 'job' => 'Director'], ['id' => 2, 'media_type' => 'movie', 'title' => 'Edited', 'job' => 'Editor']],
+            ],
+        ])]);
+
+        $this->get('/person/99')->assertOk()
+            ->assertSeeInOrder(['Some Actor', 'All (3)', 'Available only (2)', 'Movies', 'Gunshot', 'Khaled', 'Unknown Film', 'Not in catalogue', 'Series', 'The Ark', 'Directed', 'The Ark'])
+            ->assertDontSee('Edited')
+            ->assertSee('789704') // the movie copy's id, used by the options sheet
+            ->assertSee('AR-EG');
+    }
+
+    public function test_names_without_tmdb_profile_search_series_cast(): void
+    {
+        $this->get('/movie/789704')->assertOk()->assertSee('/people?name=', false);
+        $this->get('/people?name='.urlencode('reece ritchie'))->assertOk()->assertSee('The Ark (2023) (US)')->assertDontSee('حب اسود');
+        $this->get('/people?name='.urlencode('يامن'))->assertOk()->assertSee('حب اسود');
     }
 
     private function configureJellyfin(): void

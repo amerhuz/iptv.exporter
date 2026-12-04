@@ -6,6 +6,8 @@
     $seasonCount = count($title['seasons']);
     $initials = fn ($name) => collect(preg_split('/\s+/u', trim($name)))->filter()->take(2)->map(fn ($w) => mb_substr($w, 0, 1))->implode('');
     $hue = fn ($name) => abs(crc32($name)) % 360;
+    // TMDB people get the full filmography page; provider-only names search the series cast text.
+    $personUrl = fn ($id, $name) => $id ? route('person.show', $id) : route('person.name', ['name' => $name]);
     // Season/episode numbers for the selection component (ids are strings, as in the provider data)
     $pickerSeasons = collect($title['seasons'])->map(fn ($s) => ['n' => $s['number'], 'eps' => collect($s['episodes'])->map(fn ($e) => ['id' => $e['id'], 'n' => $e['number']])->all()])->all();
 @endphp
@@ -44,17 +46,28 @@
                         <p class="text-sm text-neutral-400 mt-0.5" dir="auto">{{ $alt }}</p>
                     @endif
                 @endforeach
-                @if ($title['genre']) <p class="text-sm text-neutral-500" dir="auto">{{ $title['genre'] }}</p> @endif
+                @if ($title['genres'])
+                    <div class="flex flex-wrap gap-1.5 mt-1.5">
+                        @foreach ($title['genres'] as $genre)
+                            @php $slug = \App\Support\Genres::slug($genre); @endphp
+                            @if (isset($genreSlugs[$slug]))
+                                <a href="{{ route($isSeries ? 'series.genre' : 'movies.genre', $slug) }}" class="text-xs px-2 py-0.5 rounded-full border border-neutral-700 text-neutral-300 hover:border-accent hover:text-accent" dir="auto">{{ $genre }}</a>
+                            @else
+                                <span class="text-xs px-2 py-0.5 rounded-full border border-neutral-800 text-neutral-500" dir="auto">{{ $genre }}</span>
+                            @endif
+                        @endforeach
+                    </div>
+                @endif
             </div>
         </div>
 
-        <div class="px-4 mt-5" @if (! $isSeries && $jellyfin) x-data="jellyfinMovie(@js(route('jellyfin.check')), {{ $title['id'] }})" @else x-data="{ jf: {} }" @endif>
+        <div class="px-4 mt-5" @if (! $isSeries && $jellyfin) x-data="jellyfinMovie(@js(route('jellyfin.check')), {{ $title['id'] }})" @else x-data="{ jf: {}, download() { this.$dispatch('open-download', { type: 'movie', id: {{ $title['id'] }}, scope: 'movie' }) } }" @endif>
             <p class="text-neutral-300 text-sm sm:text-base max-w-3xl whitespace-pre-line" dir="auto">{{ $title['plot'] ?: 'No plot from the provider for this title.' }}</p>
 
             <div class="mt-5 flex flex-col sm:flex-row gap-2">
                 @unless ($isSeries)
                     <button type="button"
-                            @click="$dispatch('open-download', { type: 'movie', id: {{ $title['id'] }}, scope: 'movie' })"
+                            @click="download()"
                             class="flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-accent text-neutral-950 font-semibold active:scale-[.98]">
                         <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
                         <span x-text="jf.found ? 'Download again' : 'Download'">Download</span>
@@ -86,23 +99,24 @@
                 <div class="px-4 flex items-baseline gap-3 mb-3">
                     <h2 class="text-lg font-semibold">Cast</h2>
                     @if ($title['director'])
-                        <span class="text-xs text-neutral-500" dir="auto">Director: {{ $title['director'] }}</span>
+                        <span class="text-xs text-neutral-500" dir="auto">{{ $isSeries && $title['director_id'] ? 'Created by' : 'Director' }}:
+                            <a class="text-neutral-300 underline decoration-neutral-600 hover:text-accent" href="{{ $personUrl($title['director_id'], $title['director']) }}">{{ $title['director'] }}</a></span>
                     @endif
                 </div>
                 <div class="flex gap-4 overflow-x-auto no-scrollbar px-4 pb-2">
                     @foreach ($title['cast'] as $person)
-                        <div class="shrink-0 w-20 text-center">
+                        <a href="{{ $personUrl($person['id'] ?? null, $person['name']) }}" class="shrink-0 w-20 text-center group">
                             @if ($person['photo'])
                                 <img src="{{ $person['photo'] }}" alt="" loading="lazy" class="w-16 h-16 mx-auto rounded-full object-cover bg-neutral-800">
                             @else
                                 <div class="w-16 h-16 mx-auto rounded-full grid place-items-center text-lg font-semibold text-neutral-950"
                                      style="background:hsl({{ $hue($person['name']) }} 45% 70%)">{{ $initials($person['name']) }}</div>
                             @endif
-                            <p class="mt-1.5 text-xs leading-tight line-clamp-2" dir="auto">{{ $person['name'] }}</p>
+                            <p class="mt-1.5 text-xs leading-tight line-clamp-2 group-hover:text-accent" dir="auto">{{ $person['name'] }}</p>
                             @if ($person['character'])
                                 <p class="text-[11px] leading-tight text-neutral-500 line-clamp-2" dir="auto">{{ $person['character'] }}</p>
                             @endif
-                        </div>
+                        </a>
                     @endforeach
                 </div>
             </div>

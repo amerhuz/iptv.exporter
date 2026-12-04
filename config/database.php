@@ -43,6 +43,17 @@ return [
             'synchronous' => null,
         ],
 
+        // Movie genres fetched from TMDB by iptv:genres. Persistent: not rebuilt with the catalogue index.
+        'tmdb' => [
+            'driver' => 'sqlite',
+            'database' => env('TMDB_DATABASE', storage_path('app/private/tmdb.sqlite')),
+            'prefix' => '',
+            'foreign_key_constraints' => false,
+            'busy_timeout' => 5000,
+            'journal_mode' => null,
+            'synchronous' => null,
+        ],
+
         'sqlite' => [
             'driver' => 'sqlite',
             'url' => env('DB_URL'),

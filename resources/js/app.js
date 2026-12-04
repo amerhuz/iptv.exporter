@@ -195,6 +195,9 @@ Alpine.data('refresher', (startUrl, statusUrl, initial = {}) => ({
  */
 const pad2 = (n) => String(n).padStart(2, '0');
 
+// The folder Jellyfin already uses, passed to the download panel so new files go next to the old ones.
+const jellyfinFolder = (folder) => (folder ? { jellyfin_folder: folder.title, jellyfin_exact: folder.exact, jellyfin_path: folder.path } : {});
+
 // Asks the server which episodes Jellyfin already has. Always resolves; problems come back in `error`.
 async function jellyfinCheck(url, type, id) {
     try {
@@ -322,7 +325,7 @@ Alpine.data('seriesPicker', (seasons, id, checkUrl) => ({
                 ? `Jellyfin has ${total - missing.length} of ${total}. The ${missing.length} missing ${missing.length === 1 ? 'is' : 'are'} selected.`
                 : `Jellyfin has all ${total} episodes.`;
         }
-        this.jf = { state: 'done', found: !!answer.found, error: answer.error, message };
+        this.jf = { state: 'done', found: !!answer.found, error: answer.error, folder: answer.folder, message };
         this.jfRun++;
     },
 
@@ -330,7 +333,7 @@ Alpine.data('seriesPicker', (seasons, id, checkUrl) => ({
         if (!this.count) return;
         // Keep the page order so files are sent S01E01, S01E02, ...
         const ids = this.allIds().filter((i) => this.sel[i]);
-        this.$dispatch('open-download', { type: 'series', id, scope: 'selection', episode_ids: ids });
+        this.$dispatch('open-download', { type: 'series', id, scope: 'selection', episode_ids: ids, ...jellyfinFolder(this.jf.folder) });
     },
 }));
 
@@ -341,7 +344,10 @@ Alpine.data('jellyfinMovie', (checkUrl, id) => ({
         this.jf = { state: 'checking', found: false };
         const answer = await jellyfinCheck(checkUrl, 'movie', id);
         const message = answer.error ? `⚠ ${answer.error}` : answer.found ? '✓ Already in Jellyfin' : 'Not in Jellyfin yet';
-        this.jf = { state: 'done', found: !answer.error && !!answer.found, message };
+        this.jf = { state: 'done', found: !answer.error && !!answer.found, folder: answer.folder, message };
+    },
+    download() {
+        this.$dispatch('open-download', { type: 'movie', id, scope: 'movie', ...jellyfinFolder(this.jf.folder) });
     },
 }));
 

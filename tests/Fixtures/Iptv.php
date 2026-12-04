@@ -19,8 +19,10 @@ class Iptv
     public static function series(): array
     {
         return [
-            ['series_id' => 14417, 'name' => 'FR: The Ark (2023) (US)', 'cover' => 'https://img.test/ark.jpg', 'rating' => '6', 'tmdb' => '47663', 'last_modified' => '1796200000', 'category_id' => '36', 'category_ids' => [36]],
-            ['series_id' => 17913, 'name' => '4K-AR: حب اسود', 'cover' => 'https://img.test/love.jpg', 'rating' => '0', 'tmdb' => '338385', 'last_modified' => '1796300000', 'category_id' => '36', 'category_ids' => [36]],
+            ['series_id' => 14417, 'name' => 'FR: The Ark (2023) (US)', 'cover' => 'https://img.test/ark.jpg', 'rating' => '6', 'tmdb' => '47663', 'last_modified' => '1796200000', 'category_id' => '36', 'category_ids' => [36],
+                'genre' => 'Drame / Sci-Fi & Fantasy', 'cast' => 'Christie Burke, Reece Ritchie', 'director' => 'Dean Devlin'],
+            ['series_id' => 17913, 'name' => '4K-AR: حب اسود', 'cover' => 'https://img.test/love.jpg', 'rating' => '0', 'tmdb' => '338385', 'last_modified' => '1796300000', 'category_id' => '36', 'category_ids' => [36],
+                'genre' => 'Drama', 'cast' => 'سامر إسماعيل  يامن حجلي', 'director' => ''],
         ];
     }
 

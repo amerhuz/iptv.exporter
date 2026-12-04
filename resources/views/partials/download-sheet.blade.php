@@ -57,6 +57,7 @@
                     </template>
                 </div>
             </div>
+            <p x-show="preview?.jellyfin_hint" class="text-xs rounded-lg bg-amber-500/10 text-amber-300 px-3 py-2" x-text="preview?.jellyfin_hint"></p>
 
             <div>
                 <span class="text-xs text-neutral-400">Will be saved as <span x-show="previewing" class="text-neutral-600">(updating…)</span></span>

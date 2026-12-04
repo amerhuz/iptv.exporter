@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\IptvTypeEnum;
+use App\Support\Genres;
 use App\Support\TitleName;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Schema\Blueprint;
@@ -13,6 +14,8 @@ use RuntimeException;
 /**
  * Builds the SQLite search index (connection "catalogue") from the JSON files that iptv:assets writes:
  * json/movies.json, json/series.json and, when present, json/movie_categories.json / json/series_categories.json.
+ *
+ * Genres: series from series.json (mapped to English by Genres), movies from TMDB via iptv:genres (tmdb.sqlite).
  *
  * The index is written to a temporary file and moved into place at the end, so the web UI keeps
  * serving the old index while a rebuild runs.
@@ -93,8 +96,26 @@ class CatalogueIndexer
             $t->string('tmdb')->default('0');
             $t->unsignedBigInteger('added_at')->default(0);
             $t->string('extension')->nullable();
+            $t->text('people')->nullable(); // series: normalized cast + director, for /people?name=
             $t->primary(['type', 'iptv_id']);
             $t->index(['type', 'added_at']);
+            $t->index(['type', 'tmdb']);
+        });
+
+        $schema->create('genres', function (Blueprint $t) {
+            $t->string('type');
+            $t->string('slug');
+            $t->string('name');
+            $t->unsignedInteger('count');
+            $t->primary(['type', 'slug']);
+        });
+
+        $schema->create('genre_title', function (Blueprint $t) {
+            $t->string('type');
+            $t->string('slug');
+            $t->unsignedBigInteger('iptv_id');
+            $t->unsignedBigInteger('added_at');
+            $t->index(['type', 'slug', 'added_at']);
         });
 
         $schema->create('categories', function (Blueprint $t) {
@@ -134,6 +155,11 @@ class CatalogueIndexer
         $titles = [];
         $links = [];
         $counts = [];
+        $genre_links = [];
+        $genre_names = [];
+        $genre_counts = [];
+        $genre_seen = [];
+        $movie_genres = $is_movie ? (new TmdbGenres)->all(IptvTypeEnum::MOVIE) : [];
 
         $db->beginTransaction();
         foreach ($items as $item) {
@@ -144,6 +170,9 @@ class CatalogueIndexer
             $name = (string) ($item['name'] ?? '');
             $added = (int) ($is_movie ? ($item['added'] ?? 0) : ($item['last_modified'] ?? 0));
 
+            $tmdb = (string) (($item['tmdb'] ?? '0') ?: '0');
+            $people = $is_movie ? null : trim(($item['cast'] ?? '').' | '.($item['director'] ?? ''), ' |');
+
             $titles[$id] = [
                 'type' => $type,
                 'iptv_id' => $id,
@@ -153,10 +182,21 @@ class CatalogueIndexer
                 'search' => TitleName::normalize($name),
                 'poster' => ($is_movie ? ($item['stream_icon'] ?? null) : ($item['cover'] ?? null)) ?: null,
                 'rating' => is_numeric($item['rating'] ?? null) ? (float) $item['rating'] : 0,
-                'tmdb' => (string) (($item['tmdb'] ?? '0') ?: '0'),
+                'tmdb' => $tmdb,
                 'added_at' => $added,
                 'extension' => $is_movie ? ($item['container_extension'] ?? null) : null,
+                'people' => $people ? TitleName::normalize($people) : null,
             ];
+
+            // The provider sometimes lists a title twice; count its genres once.
+            $genres = isset($genre_seen[$id]) ? [] : ($is_movie ? array_map([Genres::class, 'canonical'], $movie_genres[(int) $tmdb] ?? []) : Genres::split($item['genre'] ?? ''));
+            $genre_seen[$id] = true;
+            foreach (array_unique($genres) as $genre) {
+                $slug = Genres::slug($genre);
+                $genre_names[$slug] ??= $genre;
+                $genre_counts[$slug] = ($genre_counts[$slug] ?? 0) + 1;
+                $genre_links[] = ['type' => $type, 'slug' => $slug, 'iptv_id' => $id, 'added_at' => $added];
+            }
 
             $category_ids = $item['category_ids'] ?? [];
             if (empty($category_ids) && isset($item['category_id'])) {
@@ -175,6 +215,10 @@ class CatalogueIndexer
                 $db->table('category_title')->insert($links);
                 $links = [];
             }
+            if (count($genre_links) >= 500) {
+                $db->table('genre_title')->insert($genre_links);
+                $genre_links = [];
+            }
         }
         unset($items);
         if ($titles) {
@@ -182,6 +226,16 @@ class CatalogueIndexer
         }
         if ($links) {
             $db->table('category_title')->insert($links);
+        }
+        if ($genre_links) {
+            $db->table('genre_title')->insert($genre_links);
+        }
+        $genre_rows = [];
+        foreach ($genre_counts as $slug => $count) {
+            $genre_rows[] = ['type' => $type, 'slug' => $slug, 'name' => $genre_names[$slug], 'count' => $count];
+        }
+        foreach (array_chunk($genre_rows, 500) as $chunk) {
+            $db->table('genres')->insert($chunk);
         }
 
         // Categories, in the provider's order; ids without a name file fall back to "Category N".

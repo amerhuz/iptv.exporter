@@ -22,7 +22,22 @@ class DownloadController extends Controller
     {
         $data = $this->validateTarget($request);
         $title = $this->details->load($data['type'], (int) $data['id']);
-        $folder = trim((string) ($data['folder_title'] ?? '')) ?: $this->details->defaultFolder($title);
+        $suggestions = $this->details->suggestions($title);
+
+        // After "Check Jellyfin": reuse the folder Jellyfin already has, when this app's naming can recreate it.
+        $jellyfin_folder = trim((string) ($data['jellyfin_folder'] ?? ''));
+        $jellyfin_hint = null;
+        if ($jellyfin_folder !== '') {
+            if (($data['jellyfin_exact'] ?? false) && $this->nameProblem($jellyfin_folder) === null) {
+                $suggestions = array_values(array_filter($suggestions, fn ($s) => $s['name'] !== $jellyfin_folder));
+                array_unshift($suggestions, ['label' => 'Jellyfin folder', 'name' => $jellyfin_folder, 'arabic' => false]);
+            } else {
+                $existing = basename((string) ($data['jellyfin_path'] ?? '')) ?: $jellyfin_folder;
+                $jellyfin_hint = "Jellyfin's folder is \"{$existing}\", which this app's naming can't recreate. Files will go to a new folder.";
+            }
+        }
+        $default = ($suggestions[0]['label'] ?? '') === 'Jellyfin folder' ? $suggestions[0]['name'] : $this->details->defaultFolder($title);
+        $folder = trim((string) ($data['folder_title'] ?? '')) ?: $default;
         [$exporter, $jobs] = $this->jobs($data, $folder);
 
         return response()->json([
@@ -30,7 +45,8 @@ class DownloadController extends Controller
             'summary' => $this->summary($data, $jobs),
             'folder' => $folder,
             'arabic' => TitleName::hasArabic($folder),
-            'suggestions' => $this->details->suggestions($title),
+            'suggestions' => $suggestions,
+            'jellyfin_hint' => $jellyfin_hint,
             'files' => array_map(fn ($job) => $exporter->targetPath($job), $jobs),
             'downloaders' => [...array_values(array_diff(DownloaderTypeEnum::ALL, [DownloaderTypeEnum::TEST])), DownloaderTypeEnum::TEST],
             'downloader' => $this->defaultDownloader(),
@@ -79,14 +95,14 @@ class DownloadController extends Controller
             'episode_ids.*' => ['distinct'],
             'folder_title' => [$sending ? 'required' : 'nullable', 'string', 'min:2', 'max:200',
                 function ($attribute, $value, $fail) {
-                    if (TitleName::hasArabic($value)) {
-                        $fail('The name has Arabic letters. Use an English name.');
-                    }
-                    if (preg_match('#[/\\\\:*?"<>|]#', (string) $value)) {
-                        $fail('The name cannot contain / \\ : * ? " < > |');
+                    if ($problem = $this->nameProblem((string) $value)) {
+                        $fail($problem);
                     }
                 },
             ],
+            'jellyfin_folder' => ['nullable', 'string', 'max:200'],
+            'jellyfin_exact' => ['nullable', 'boolean'],
+            'jellyfin_path' => ['nullable', 'string', 'max:1000'],
             'downloader' => [$sending ? 'required' : 'nullable', Rule::in(DownloaderTypeEnum::ALL)],
         ]);
     }
@@ -154,6 +170,18 @@ class DownloadController extends Controller
         }
 
         return implode(' · ', $parts);
+    }
+
+    private function nameProblem(string $name): ?string
+    {
+        if (TitleName::hasArabic($name)) {
+            return 'The name has Arabic letters. Use an English name.';
+        }
+        if (preg_match('#[/\\\\:*?"<>|]#', $name)) {
+            return 'The name cannot contain / \\ : * ? " < > |';
+        }
+
+        return null;
     }
 
     private function defaultDownloader(): string

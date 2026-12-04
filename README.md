@@ -87,9 +87,17 @@ Open the app in a browser (`http://<device-ip>:8001` in Docker, or `php artisan 
   **Names with Arabic letters are refused**, both in the panel and on the server.
 - **Check Jellyfin** (when `JELLYFIN_*` is set) asks your Jellyfin server what it already has:
   - on a series it replaces the selection with only the **missing** episodes and marks the rest "In library", so a running series is one tap away from downloading just the new episodes;
-  - on a movie it says whether the movie is already in the library.
+  - on a movie it says whether the movie is already in the library;
+  - the download panel then offers the **Jellyfin folder** first and preselects it, so new episodes land in the folder Jellyfin already has. This only works when that folder uses this app's naming (`the.ark.[tmdbid-47663]`). For other folder names the panel says the files will go to a new folder.
 
   The series or movie is matched by its TMDB id, then by the `[tmdbid-N]` folder name this app creates, then by title. Episodes still downloading, or not yet scanned by Jellyfin, show as missing; run **Scan library** in Jellyfin first. If Jellyfin can't be reached, you get a warning and nothing changes.
+- **Genres:** Movies and Series each have a row of genre chips, kept separate for each type: movie "Drama" and series "Drama" are different pages.
+  - Series genres come from the provider and are merged across languages ("Drame", "Dramma" and "драма" all count as Drama).
+  - Movie genres come from TMDB (`TMDB_API_KEY` required). They are fetched in the background at the end of each refresh and stored in `storage/app/private/tmdb.sqlite`. The first run takes about 30 minutes for ~34k movies; later runs only fetch new movies. `php artisan iptv:genres` runs that step on its own.
+- **Actor and director pages:** tap a cast member or the director on a detail page.
+  - With TMDB, the page shows the person's whole filmography. Works in your catalogue are marked "Available · N options"; the others are dimmed.
+  - Tapping an available work lists every copy the provider has (badges such as `AR-SUBS`, `4K-AR`, `FR`, `4K`, `HDR`), each with Open and Download.
+  - Names without a TMDB profile (common for Arabic series) list the series whose cast or director mentions the name.
 - **Refresh catalogue** (top right) downloads the movie and series lists again in the background and rebuilds the search index. Progress shows under the header.
 
 The search uses a SQLite index at `storage/app/private/catalogue.sqlite`, built from the JSON files. `php artisan iptv:index` rebuilds it from the existing JSON without downloading anything.
@@ -116,7 +124,7 @@ The app then appears in the app drawer. Without the flag, "Add to Home screen" o
 php artisan iptv:assets
 ```
 
-This fetches the provider's movie and/or series lists and their categories into `storage/app/private/json/` (`movies.json`, `series.json`, `movie_categories.json`, `series_categories.json`), then rebuilds the web UI's search index. Run it again whenever you want to pick up new titles. `--all` fetches both without prompting.
+This fetches the provider's movie and/or series lists and their categories into `storage/app/private/json/` (`movies.json`, `series.json`, `movie_categories.json`, `series_categories.json`), then rebuilds the web UI's search index. With `TMDB_API_KEY` set, it then fetches genres for movies it hasn't seen before (`iptv:genres`, see Web UI above). Run it again whenever you want to pick up new titles. `--all` fetches both without prompting.
 
 ### 2. Search and export
 
@@ -215,11 +223,12 @@ app/
 ├── Console/Commands/
 │   ├── IptvAssets.php       # iptv:assets: fetch catalogue JSON + categories, rebuild the index
 │   ├── IptvIndex.php        # iptv:index: rebuild the search index from the JSON
+│   ├── IptvGenres.php       # iptv:genres: movie genres from TMDB (resumable), then re-index
 │   ├── DockerComposeEnv.php # docker:compose-env: sync docker-compose.yml from .env.example
 │   └── IptvExport.php       # iptv:export: search and send to a downloader
 ├── Enums/                   # IptvTypeEnum, DownloaderTypeEnum
 ├── Http/Controllers/        # Web UI: catalogue pages, download panel, refresh, login
-├── Support/                 # TitleName (prefixes, Arabic normalization), RefreshStatus
+├── Support/                 # TitleName (prefixes, Arabic normalization), Genres (genre names -> English), RefreshStatus
 ├── Services/
 │   ├── ExportService.php    # Naming + sending to downloaders (shared by web and console)
 │   ├── CatalogueIndexer.php # Builds the SQLite search index from the JSON
@@ -227,6 +236,7 @@ app/
 │   ├── TitleDetails.php     # IPTV details + TMDB for detail pages and name suggestions
 │   ├── TmdbService.php      # Optional themoviedb.org client
 │   ├── JellyfinService.php  # Optional Jellyfin client ("Check Jellyfin")
+│   ├── TmdbGenres.php       # Persistent movie-genre store (tmdb.sqlite)
 │   ├── IptvService.php      # Xtream Codes API client
 │   ├── GopeedService.php
 │   ├── Aria2Service.php

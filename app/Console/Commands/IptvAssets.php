@@ -47,7 +47,8 @@ class IptvAssets extends Command
             $title_types = $choice === $both ? IptvTypeEnum::MOVIE_SERIES : [$choice];
         }
 
-        $steps = count($title_types) * 2 + 1;
+        // Download lists + categories, build the index, then the (optional) TMDB genre step.
+        $steps = count($title_types) * 2 + 2;
         $step = 0;
         $iptv = new IptvService;
 
@@ -70,6 +71,12 @@ class IptvAssets extends Command
             $stats = (new CatalogueIndexer)->build(fn ($message) => $this->line($message));
             $summary = collect($stats)->map(fn ($s, $type) => "{$s['titles']} {$type} titles in {$s['categories']} categories")->implode(', ');
             $this->info("Search index rebuilt: {$summary}");
+
+            // The new index is live now; movie genres from TMDB come last and can take a while on the first run.
+            if (in_array(IptvTypeEnum::MOVIE, $title_types, true)) {
+                RefreshStatus::update('running', 'Fetching movie genres from TMDB…', ++$step, $steps);
+                $this->call('iptv:genres', ['--status' => true, '--step' => $step, '--steps' => $steps]);
+            }
             RefreshStatus::update('done', "Catalogue updated: {$summary}", $steps, $steps);
         } catch (\Throwable $e) {
             RefreshStatus::update('failed', $e->getMessage(), $step, $steps);

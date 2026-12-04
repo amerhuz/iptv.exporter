@@ -27,7 +27,7 @@ class JellyfinController extends Controller
             return response()->json(['message' => 'Jellyfin is not configured.'], 404);
         }
 
-        $answer = ['found' => false, 'name' => null, 'matched_by' => null, 'in_library' => [], 'error' => null];
+        $answer = ['found' => false, 'name' => null, 'matched_by' => null, 'folder' => null, 'in_library' => [], 'error' => null];
         try {
             $is_series = $data['type'] === IptvTypeEnum::SERIES;
             $title = $details->load($data['type'], (int) $data['id']);
@@ -37,7 +37,12 @@ class JellyfinController extends Controller
                 return response()->json($answer);
             }
 
-            $answer = ['found' => true, 'name' => $item['name'], 'matched_by' => $item['matched_by']] + $answer;
+            $answer = [
+                'found' => true,
+                'name' => $item['name'],
+                'matched_by' => $item['matched_by'],
+                'folder' => JellyfinService::folderTitle($is_series ? 'Series' : 'Movie', $item['path'], (int) $title['tmdb_id']),
+            ] + $answer;
             if ($is_series) {
                 $have = $jellyfin->episodes($item['id']);
                 foreach ($title['seasons'] as $season) {

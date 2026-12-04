@@ -15,6 +15,20 @@
             </label>
         </div>
 
+        {{-- Genre chips: movies use TMDB genres, series the provider's (mapped to English) --}}
+        @if ($genres->isNotEmpty())
+            <h2 class="text-sm font-semibold text-neutral-300 mb-1">Genres</h2>
+            <div class="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 pb-4 mb-1">
+                @foreach ($genres as $genre)
+                    <a href="{{ route($type === 'movie' ? 'movies.genre' : 'series.genre', $genre->slug) }}"
+                       class="shrink-0 text-xs px-3 py-1.5 rounded-full bg-neutral-800 text-neutral-200 hover:bg-accent hover:text-neutral-950 whitespace-nowrap">
+                        <bdi>{{ $genre->name }}</bdi> <span class="opacity-60 ml-0.5">{{ $genre->count >= 1000 ? rtrim(rtrim(number_format($genre->count / 1000, 1), '0'), '.').'k' : $genre->count }}</span>
+                    </a>
+                @endforeach
+            </div>
+            <h2 class="text-sm font-semibold text-neutral-300 mb-1">Categories</h2>
+        @endif
+
         {{-- Category chips: quick jump --}}
         <div class="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 pb-4 mb-2">
             @foreach ($all as $category)
