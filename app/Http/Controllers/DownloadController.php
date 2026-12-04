@@ -27,7 +27,7 @@ class DownloadController extends Controller
 
         return response()->json([
             'title' => $title['title'],
-            'summary' => $this->summary($data, count($jobs)),
+            'summary' => $this->summary($data, $jobs),
             'folder' => $folder,
             'arabic' => TitleName::hasArabic($folder),
             'suggestions' => $this->details->suggestions($title),
@@ -72,9 +72,11 @@ class DownloadController extends Controller
         return $request->validate([
             'type' => ['required', Rule::in(IptvTypeEnum::MOVIE_SERIES)],
             'id' => ['required', 'integer', 'min:1'],
-            'scope' => ['required', Rule::in(['movie', 'series', 'season', 'episode'])],
+            'scope' => ['required', Rule::in(['movie', 'series', 'season', 'episode', 'selection'])],
             'season' => ['required_if:scope,season', 'nullable', 'integer'],
             'episode_id' => ['required_if:scope,episode', 'nullable'],
+            'episode_ids' => ['required_if:scope,selection', 'array', 'min:1', 'max:5000'],
+            'episode_ids.*' => ['distinct'],
             'folder_title' => [$sending ? 'required' : 'nullable', 'string', 'min:2', 'max:200',
                 function ($attribute, $value, $fail) {
                     if (TitleName::hasArabic($value)) {
@@ -104,20 +106,54 @@ class DownloadController extends Controller
         $jobs = match ($data['scope']) {
             'season' => $exporter->episodeJobs($raw, $folder, [$data['season']]),
             'episode' => $exporter->episodeJobs($raw, $folder, null, [$data['episode_id']]),
+            'selection' => $exporter->episodeJobs($raw, $folder, null, $data['episode_ids']),
             default => $exporter->episodeJobs($raw, $folder),
         };
 
         return [$exporter, $jobs];
     }
 
-    private function summary(array $data, int $count): string
+    private function summary(array $data, array $jobs): string
     {
+        $count = count($jobs);
+
         return match ($data['scope']) {
             'movie' => 'Movie',
             'series' => "Full series · {$count} ".Str::plural('episode', $count),
             'season' => "Season {$data['season']} · {$count} ".Str::plural('episode', $count),
+            'selection' => "{$count} selected ".Str::plural('episode', $count).' · '.$this->episodeRanges($jobs),
             default => 'One episode',
         };
+    }
+
+    /** "S01 E05–E09 · S02 E01, E03" */
+    private function episodeRanges(array $jobs): string
+    {
+        $by_season = [];
+        foreach ($jobs as $job) {
+            $by_season[$job['season']][] = $job['episode'];
+        }
+        ksort($by_season);
+
+        $parts = [];
+        foreach ($by_season as $season => $episodes) {
+            sort($episodes);
+            $runs = [];
+            foreach ($episodes as $episode) {
+                $last = array_key_last($runs);
+                if ($last !== null && $runs[$last][1] === $episode - 1) {
+                    $runs[$last][1] = $episode;
+                } else {
+                    $runs[] = [$episode, $episode];
+                }
+            }
+            $parts[] = sprintf('S%02d ', $season).implode(', ', array_map(
+                fn ($run) => $run[0] === $run[1] ? sprintf('E%02d', $run[0]) : sprintf('E%02d–E%02d', ...$run),
+                $runs,
+            ));
+        }
+
+        return implode(' · ', $parts);
     }
 
     private function defaultDownloader(): string

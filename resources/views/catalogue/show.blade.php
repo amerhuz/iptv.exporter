@@ -6,6 +6,8 @@
     $seasonCount = count($title['seasons']);
     $initials = fn ($name) => collect(preg_split('/\s+/u', trim($name)))->filter()->take(2)->map(fn ($w) => mb_substr($w, 0, 1))->implode('');
     $hue = fn ($name) => abs(crc32($name)) % 360;
+    // Season/episode numbers for the selection component (ids are strings, as in the provider data)
+    $pickerSeasons = collect($title['seasons'])->map(fn ($s) => ['n' => $s['number'], 'eps' => collect($s['episodes'])->map(fn ($e) => ['id' => $e['id'], 'n' => $e['number']])->all()])->all();
 @endphp
 
 @section('content')
@@ -46,21 +48,25 @@
             </div>
         </div>
 
-        <div class="px-4 mt-5">
+        <div class="px-4 mt-5" @if (! $isSeries && $jellyfin) x-data="jellyfinMovie(@js(route('jellyfin.check')), {{ $title['id'] }})" @else x-data="{ jf: {} }" @endif>
             <p class="text-neutral-300 text-sm sm:text-base max-w-3xl whitespace-pre-line" dir="auto">{{ $title['plot'] ?: 'No plot from the provider for this title.' }}</p>
 
             <div class="mt-5 flex flex-col sm:flex-row gap-2">
-                <button type="button"
-                        @click="$dispatch('open-download', { type: @js($title['type']), id: {{ $title['id'] }}, scope: @js($isSeries ? 'series' : 'movie') })"
-                        class="flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-accent text-neutral-950 font-semibold active:scale-[.98]"
-                        @if ($isSeries && ! $episodeCount) disabled @endif>
-                    <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
-                    @if ($isSeries)
-                        Download full series ({{ $seasonCount }} {{ Str::plural('season', $seasonCount) }} · {{ $episodeCount }} {{ Str::plural('episode', $episodeCount) }})
-                    @else
-                        Download
+                @unless ($isSeries)
+                    <button type="button"
+                            @click="$dispatch('open-download', { type: 'movie', id: {{ $title['id'] }}, scope: 'movie' })"
+                            class="flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-accent text-neutral-950 font-semibold active:scale-[.98]">
+                        <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
+                        <span x-text="jf.found ? 'Download again' : 'Download'">Download</span>
+                    </button>
+                    @if ($jellyfin)
+                        <button type="button" @click="check()" :disabled="jf.state === 'checking'"
+                                class="flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-neutral-800 hover:bg-neutral-700 font-medium">
+                            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 5h16v11H4z"/><path d="M8 20h8M12 16v4"/><path d="M9 10.5l2 2 4-4"/></svg>
+                            <span x-text="jf.state === 'checking' ? 'Checking…' : 'Check Jellyfin'">Check Jellyfin</span>
+                        </button>
                     @endif
-                </button>
+                @endunless
                 @if ($title['trailer'])
                     <a href="https://www.youtube.com/watch?v={{ urlencode($title['trailer']) }}" target="_blank" rel="noopener"
                        class="flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-neutral-800 hover:bg-neutral-700 font-medium">
@@ -68,6 +74,10 @@
                     </a>
                 @endif
             </div>
+            @if (! $isSeries && $jellyfin)
+                <p x-show="jf.state === 'done'" x-cloak class="mt-3 inline-flex items-center gap-2 text-sm rounded-lg px-3 py-2"
+                   :class="jf.found ? 'bg-emerald-500/10 text-emerald-300' : 'bg-amber-500/10 text-amber-300'" x-text="jf.message"></p>
+            @endif
         </div>
 
         {{-- Cast --}}
@@ -98,40 +108,64 @@
             </div>
         @endif
 
-        {{-- Seasons + episodes --}}
+        {{-- Seasons + episodes: tick what you want, then one Download button in the bottom bar --}}
         @if ($isSeries)
-            <div class="px-4 mt-8 space-y-3">
-                <h2 class="text-lg font-semibold">Seasons</h2>
+            <div class="px-4 mt-8 space-y-3"
+                 x-data="seriesPicker(@js($pickerSeasons), {{ $title['id'] }}, @js($jellyfin ? route('jellyfin.check') : null))">
+                <div class="flex items-center gap-3">
+                    <label class="flex items-center gap-2.5 cursor-pointer">
+                        <input type="checkbox" class="w-5 h-5 accent-[#f5b301]" aria-label="Select all episodes"
+                               :checked="state() === 'all'" x-effect="$el.indeterminate = state() === 'some'"
+                               @change="setMany(allIds(), $event.target.checked)" @disabled(! $episodeCount)>
+                        <h2 class="text-lg font-semibold">Seasons</h2>
+                    </label>
+                    <span class="text-xs text-neutral-500">{{ $seasonCount }} · {{ $episodeCount }} {{ Str::plural('episode', $episodeCount) }}</span>
+                    @if ($jellyfin && $episodeCount)
+                        <button type="button" @click="checkJellyfin()" :disabled="jf.state === 'checking'"
+                                class="ml-auto flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-medium">
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 5h16v11H4z"/><path d="M8 20h8M12 16v4"/><path d="M9 10.5l2 2 4-4"/></svg>
+                            <span x-text="jf.state === 'checking' ? 'Checking…' : 'Check Jellyfin'">Check Jellyfin</span>
+                        </button>
+                    @endif
+                </div>
+                <p x-show="jf.state === 'done'" x-cloak class="text-sm rounded-lg px-3 py-2"
+                   :class="jf.found && !jf.error ? 'bg-emerald-500/10 text-emerald-300' : 'bg-amber-500/10 text-amber-300'" x-text="jf.message"></p>
+                <p x-show="anchor" x-cloak class="text-sm rounded-lg px-3 py-2 bg-accent-soft text-accent">
+                    Tap another episode to select the range. <button type="button" class="underline" @click="anchor = null">Cancel</button>
+                </p>
+
                 @forelse ($title['seasons'] as $season)
-                    <div class="rounded-xl border border-neutral-800 bg-neutral-900 overflow-hidden" x-data="{ open: @js($loop->first) }">
+                    @php $n = $season['number']; @endphp
+                    <div class="rounded-xl border border-neutral-800 bg-neutral-900 overflow-hidden"
+                         x-data="{ open: @js($loop->first) }" x-init="$watch('jfRun', () => open = state({{ $n }}) !== 'none')">
                         <div class="flex items-center gap-3 p-3">
-                            <button type="button" @click="open = !open" class="flex-1 flex items-center gap-2 text-left">
-                                <svg class="w-4 h-4 transition" :class="open && 'rotate-90'" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
-                                <span class="font-semibold">Season {{ $season['number'] }}</span>
-                                <span class="text-sm text-neutral-500">{{ count($season['episodes']) }} {{ Str::plural('episode', count($season['episodes'])) }}</span>
-                            </button>
-                            <button type="button"
-                                    @click="$dispatch('open-download', { type: 'series', id: {{ $title['id'] }}, scope: 'season', season: {{ $season['number'] }} })"
-                                    class="flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-accent font-medium">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
-                                Season
+                            <input type="checkbox" class="w-5 h-5 accent-[#f5b301] shrink-0" aria-label="Select season {{ $n }}"
+                                   :checked="state({{ $n }}) === 'all'" x-effect="$el.indeterminate = state({{ $n }}) === 'some'"
+                                   @change="setMany(seasonIds({{ $n }}), $event.target.checked)">
+                            <button type="button" @click="open = !open" class="flex-1 flex items-center gap-2 text-left min-w-0">
+                                <span class="font-semibold shrink-0">Season {{ $n }}</span>
+                                <span class="text-sm text-neutral-500 truncate" x-text="seasonNote({{ $n }})">{{ count($season['episodes']) }} {{ Str::plural('episode', count($season['episodes'])) }}</span>
+                                <span x-show="seasonInLibrary({{ $n }})" x-cloak class="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400">✓ In library</span>
+                                <svg class="w-4 h-4 ml-auto shrink-0 transition text-neutral-500" :class="open && 'rotate-90'" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
                             </button>
                         </div>
                         <ul x-show="open" x-collapse @unless($loop->first) x-cloak @endunless
                             class="divide-y divide-neutral-800 border-t border-neutral-800 max-h-[28rem] overflow-y-auto">
                             @foreach ($season['episodes'] as $episode)
-                                <li class="flex items-center gap-3 px-3 py-2.5">
-                                    <span class="text-xs font-mono text-neutral-500 w-14 shrink-0">{{ sprintf('S%02dE%02d', $season['number'], $episode['number']) }}</span>
+                                @php $id = $episode['id']; $code = sprintf('S%02dE%02d', $n, $episode['number']); @endphp
+                                <li role="checkbox" tabindex="0" aria-label="{{ $code }}" :aria-checked="!!sel[@js($id)]"
+                                    class="flex items-center gap-3 px-3 py-2.5 cursor-pointer select-none"
+                                    :class="[sel[@js($id)] && 'bg-accent/5', anchor === @js($id) && 'ring-1 ring-inset ring-accent', lib[@js($id)] && !sel[@js($id)] && 'text-neutral-500']"
+                                    @click="tap(@js($id), $event)" @keydown.space.prevent="tap(@js($id), $event)" @keydown.enter.prevent="tap(@js($id), $event)"
+                                    @pointerdown="pressStart(@js($id))" @pointerup="pressEnd()" @pointerleave="pressEnd()" @pointercancel="pressEnd()" @contextmenu.prevent>
+                                    <input type="checkbox" class="w-5 h-5 accent-[#f5b301] shrink-0 pointer-events-none" tabindex="-1" aria-hidden="true" :checked="!!sel[@js($id)]">
+                                    <span class="text-xs font-mono text-neutral-500 w-14 shrink-0">{{ $code }}</span>
                                     <span class="flex-1 min-w-0 truncate text-sm" dir="auto">{{ $episode['title'] }}</span>
+                                    <span x-show="lib[@js($id)]" x-cloak class="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400">In library</span>
                                     @if ($episode['resolution'])
-                                        <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-neutral-800 text-neutral-300">{{ $episode['resolution'] }}</span>
+                                        <span x-show="!lib[@js($id)]" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-neutral-800 text-neutral-300">{{ $episode['resolution'] }}</span>
                                     @endif
                                     <span class="text-xs text-neutral-500 hidden sm:inline w-16 text-right">{{ $episode['duration'] }}</span>
-                                    <button type="button" aria-label="Download {{ sprintf('S%02dE%02d', $season['number'], $episode['number']) }}"
-                                            @click="$dispatch('open-download', { type: 'series', id: {{ $title['id'] }}, scope: 'episode', season: {{ $season['number'] }}, episode_id: @js($episode['id']) })"
-                                            class="w-9 h-9 grid place-items-center rounded-lg hover:bg-neutral-800 text-neutral-300 hover:text-accent">
-                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
-                                    </button>
                                 </li>
                             @endforeach
                         </ul>
@@ -139,6 +173,25 @@
                 @empty
                     <p class="text-neutral-500">The provider lists no episodes for this series.</p>
                 @endforelse
+                <div class="h-20"></div>
+
+                {{-- One Download button for the series; sits above the phone tab bar --}}
+                @if ($episodeCount)
+                    <div class="fixed inset-x-0 z-30 bottom-[calc(3.85rem+env(safe-area-inset-bottom))] sm:bottom-0 bg-neutral-950/95 backdrop-blur border-t border-neutral-800 sm:pb-[env(safe-area-inset-bottom)]">
+                        <div class="max-w-5xl mx-auto px-4 py-3 flex items-center gap-3">
+                            <div class="min-w-0 flex-1">
+                                <p class="text-sm font-semibold" x-text="count ? `${count} ${count === 1 ? 'episode' : 'episodes'} selected` : 'Select episodes to download'">Select episodes to download</p>
+                                <p class="text-xs text-neutral-500 truncate" x-text="count ? summary : @js($jellyfin ? 'Tick seasons or episodes, or use Check Jellyfin' : 'Tick seasons or episodes')"></p>
+                            </div>
+                            <button type="button" x-show="count" x-cloak @click="clear()" class="text-sm text-neutral-400 hover:text-neutral-200 px-2">Clear</button>
+                            <button type="button" :disabled="!count" @click="download()"
+                                    class="flex items-center gap-2 px-5 py-3 rounded-xl bg-accent text-neutral-950 font-semibold active:scale-[.98] disabled:bg-neutral-800 disabled:text-neutral-500">
+                                <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
+                                Download
+                            </button>
+                        </div>
+                    </div>
+                @endif
             </div>
         @endif
     </div>

@@ -193,6 +193,158 @@ Alpine.data('refresher', (startUrl, statusUrl, initial = {}) => ({
  *   $dispatch('open-download', { type: 'series', id: 123, scope: 'season', season: 2 })
  * scope: movie | series | season | episode (episode also needs episode_id)
  */
+const pad2 = (n) => String(n).padStart(2, '0');
+
+// Asks the server which episodes Jellyfin already has. Always resolves; problems come back in `error`.
+async function jellyfinCheck(url, type, id) {
+    try {
+        return await request(url, { method: 'POST', body: { type, id } });
+    } catch (e) {
+        return { found: false, in_library: [], error: e.message };
+    }
+}
+
+// Series page: tick seasons/episodes (tap, long-press or Shift+click for a range), then one Download button.
+Alpine.data('seriesPicker', (seasons, id, checkUrl) => ({
+    seasons, // [{n, eps: [{id, n}]}]
+    sel: {},
+    lib: {},
+    jf: { state: 'idle' },
+    jfRun: 0,
+    anchor: null,
+    lastTap: null,
+    pressTimer: null,
+    longPressed: false,
+
+    allIds() {
+        return this.seasons.flatMap((s) => s.eps.map((e) => e.id));
+    },
+    seasonIds(n) {
+        return (this.seasons.find((s) => s.n === n)?.eps ?? []).map((e) => e.id);
+    },
+    // 'none' | 'some' | 'all' for one season, or for everything when n is undefined
+    state(n) {
+        const ids = n === undefined ? this.allIds() : this.seasonIds(n);
+        const picked = ids.filter((i) => this.sel[i]).length;
+        return picked === 0 ? 'none' : picked === ids.length ? 'all' : 'some';
+    },
+    setMany(ids, on) {
+        const sel = { ...this.sel };
+        for (const i of ids) on ? (sel[i] = true) : delete sel[i];
+        this.sel = sel;
+        this.anchor = null;
+    },
+    clear() {
+        this.sel = {};
+        this.anchor = null;
+    },
+    get count() {
+        return Object.keys(this.sel).length;
+    },
+    seasonNote(n) {
+        const ids = this.seasonIds(n);
+        const picked = ids.filter((i) => this.sel[i]).length;
+        return picked ? `${picked} of ${ids.length} selected` : `${ids.length} ${ids.length === 1 ? 'episode' : 'episodes'}`;
+    },
+    seasonInLibrary(n) {
+        const ids = this.seasonIds(n);
+        return ids.length > 0 && ids.every((i) => this.lib[i]);
+    },
+    // "S01 E05–E09 · S02 all"
+    get summary() {
+        return this.seasons.map((s) => {
+            const picked = s.eps.filter((e) => this.sel[e.id]);
+            if (!picked.length) return null;
+            if (picked.length === s.eps.length) return `S${pad2(s.n)} all`;
+            const runs = [];
+            for (const e of picked) {
+                const last = runs[runs.length - 1];
+                if (last && last[1] === e.n - 1) last[1] = e.n;
+                else runs.push([e.n, e.n]);
+            }
+            return `S${pad2(s.n)} ` + runs.map(([a, b]) => (a === b ? `E${pad2(a)}` : `E${pad2(a)}–E${pad2(b)}`)).join(', ');
+        }).filter(Boolean).join(' · ');
+    },
+
+    // Long-press marks the start of a range; the next tap selects everything in between.
+    pressStart(epId) {
+        this.longPressed = false;
+        clearTimeout(this.pressTimer);
+        this.pressTimer = setTimeout(() => {
+            this.longPressed = true;
+            this.anchor = epId;
+            navigator.vibrate?.(20);
+        }, 450);
+    },
+    pressEnd() {
+        clearTimeout(this.pressTimer);
+    },
+    tap(epId, event) {
+        if (this.longPressed) {
+            this.longPressed = false;
+            return;
+        }
+        if (event?.shiftKey && !this.anchor && this.lastTap) this.anchor = this.lastTap;
+        if (this.anchor === epId) {
+            this.anchor = null;
+            return;
+        }
+        if (this.anchor) {
+            const all = this.allIds();
+            const [a, b] = [all.indexOf(this.anchor), all.indexOf(epId)].sort((x, y) => x - y);
+            this.setMany(all.slice(a, b + 1), true);
+            this.lastTap = epId;
+            return;
+        }
+        const sel = { ...this.sel };
+        sel[epId] ? delete sel[epId] : (sel[epId] = true);
+        this.sel = sel;
+        this.lastTap = epId;
+    },
+
+    // Replace the selection with what Jellyfin is missing.
+    async checkJellyfin() {
+        this.jf = { state: 'checking' };
+        const answer = await jellyfinCheck(checkUrl, 'series', id);
+        const have = new Set(answer.in_library ?? []);
+        this.lib = Object.fromEntries([...have].map((i) => [i, true]));
+        let message;
+        if (answer.error) {
+            message = `${answer.error} Nothing was selected.`;
+        } else if (!answer.found) {
+            message = 'Not found in Jellyfin. Nothing was selected.';
+        } else {
+            const missing = this.allIds().filter((i) => !have.has(i));
+            this.sel = Object.fromEntries(missing.map((i) => [i, true]));
+            this.anchor = null;
+            const total = this.allIds().length;
+            message = missing.length
+                ? `Jellyfin has ${total - missing.length} of ${total}. The ${missing.length} missing ${missing.length === 1 ? 'is' : 'are'} selected.`
+                : `Jellyfin has all ${total} episodes.`;
+        }
+        this.jf = { state: 'done', found: !!answer.found, error: answer.error, message };
+        this.jfRun++;
+    },
+
+    download() {
+        if (!this.count) return;
+        // Keep the page order so files are sent S01E01, S01E02, ...
+        const ids = this.allIds().filter((i) => this.sel[i]);
+        this.$dispatch('open-download', { type: 'series', id, scope: 'selection', episode_ids: ids });
+    },
+}));
+
+// Movie page: "Check Jellyfin" shows whether the movie is already in the library.
+Alpine.data('jellyfinMovie', (checkUrl, id) => ({
+    jf: { state: 'idle', found: false },
+    async check() {
+        this.jf = { state: 'checking', found: false };
+        const answer = await jellyfinCheck(checkUrl, 'movie', id);
+        const message = answer.error ? `⚠ ${answer.error}` : answer.found ? '✓ Already in Jellyfin' : 'Not in Jellyfin yet';
+        this.jf = { state: 'done', found: !answer.error && !!answer.found, message };
+    },
+}));
+
 Alpine.data('downloadSheet', (previewUrl, sendUrl) => ({
     open: false,
     step: 'loading', // loading | confirm | sending | sent | error

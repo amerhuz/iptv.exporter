@@ -41,6 +41,8 @@ Set these in `.env` locally, or as container environment variables in Docker (Zi
 | `WEB_PASSWORD`       | –        | Password for the web UI. Leave empty for no login page (only on a trusted network). |
 | `DEFAULT_DOWNLOADER` | `Gopeed` | Downloader preselected in the download panel. |
 | `TMDB_API_KEY`       | –        | Optional [themoviedb.org](https://www.themoviedb.org/settings/api) API key (v3 key or v4 read access token). Adds English titles (useful for Arabic-only titles), cast photos and backdrops. |
+| `JELLYFIN_BASE_URL`  | –        | Optional Jellyfin server URL, e.g. `http://192.168.1.10:8096`. Adds **Check Jellyfin** (see below). |
+| `JELLYFIN_API_KEY`   | –        | Jellyfin API key: Jellyfin Dashboard → API Keys → +. |
 
 ### Gopeed
 
@@ -76,12 +78,18 @@ Open the app in a browser (`http://<device-ip>:8001` in Docker, or `php artisan 
 - **Home** shows the 10 latest movies and series. Search accepts English or Arabic and ignores Arabic diacritics and أ/إ/آ variants.
 - **Movies / Series** list every provider category as a row of posters. Filter the categories, or tap **See all** for a category's full list.
 - **Detail pages** show the plot, cast, trailer and, for series, each season with its episodes.
-- **Download buttons** are on every poster (a series poster downloads the whole series), on detail pages, on each season and on each episode. Each one opens a check panel first:
+- **Series pages** work by selection: tick everything (the box next to **Seasons**), whole seasons, or single episodes (tap the row). To tick a range, long-press the first episode and tap the last; on a computer, Shift+click works too. The bar at the bottom shows what is selected (`S01 E05–E09 · S02 all`) and has the one **Download** button.
+- **Download buttons** are on every poster (a series poster downloads the whole series), on movie pages, and in the series bottom bar. Each one opens a check panel first:
   - edit the folder/file name, or pick a suggestion (provider name, TMDB English title, catalogue name);
   - see exactly which files will be created;
   - pick the downloader (`Test` is a dry run).
   
   **Names with Arabic letters are refused**, both in the panel and on the server.
+- **Check Jellyfin** (when `JELLYFIN_*` is set) asks your Jellyfin server what it already has:
+  - on a series it replaces the selection with only the **missing** episodes and marks the rest "In library", so a running series is one tap away from downloading just the new episodes;
+  - on a movie it says whether the movie is already in the library.
+
+  The series or movie is matched by its TMDB id, then by the `[tmdbid-N]` folder name this app creates, then by title. Episodes still downloading, or not yet scanned by Jellyfin, show as missing; run **Scan library** in Jellyfin first. If Jellyfin can't be reached, you get a warning and nothing changes.
 - **Refresh catalogue** (top right) downloads the movie and series lists again in the background and rebuilds the search index. Progress shows under the header.
 
 The search uses a SQLite index at `storage/app/private/catalogue.sqlite`, built from the JSON files. `php artisan iptv:index` rebuilds it from the existing JSON without downloading anything.
@@ -218,6 +226,7 @@ app/
 │   ├── Catalogue.php        # Queries the search index
 │   ├── TitleDetails.php     # IPTV details + TMDB for detail pages and name suggestions
 │   ├── TmdbService.php      # Optional themoviedb.org client
+│   ├── JellyfinService.php  # Optional Jellyfin client ("Check Jellyfin")
 │   ├── IptvService.php      # Xtream Codes API client
 │   ├── GopeedService.php
 │   ├── Aria2Service.php

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\IptvTypeEnum;
 use App\Services\Catalogue;
+use App\Services\JellyfinService;
 use App\Services\TitleDetails;
 use Illuminate\Http\Request;
 
@@ -124,7 +125,7 @@ class CatalogueController extends Controller
             return view('catalogue.error', ['message' => 'Could not load this title from the IPTV provider: '.$e->getMessage()]);
         }
 
-        return view('catalogue.show', ['title' => $title]);
+        return view('catalogue.show', ['title' => $title, 'jellyfin' => (new JellyfinService)->configured()]);
     }
 
     private function hasJson(): bool

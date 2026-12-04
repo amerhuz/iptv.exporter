@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CatalogueController;
 use App\Http\Controllers\DownloadController;
+use App\Http\Controllers\JellyfinController;
 use App\Http\Controllers\RefreshController;
 use App\Http\Middleware\RequireWebPassword;
 use Illuminate\Support\Facades\Route;
@@ -25,6 +26,7 @@ Route::middleware(RequireWebPassword::class)->group(function () {
 
     Route::post('/download/preview', [DownloadController::class, 'preview'])->name('download.preview');
     Route::post('/download', [DownloadController::class, 'store'])->name('download.store');
+    Route::post('/jellyfin/check', [JellyfinController::class, 'check'])->name('jellyfin.check');
 
     Route::post('/catalogue/refresh', [RefreshController::class, 'start'])->name('refresh.start');
     Route::get('/catalogue/status', [RefreshController::class, 'status'])->name('refresh.status');

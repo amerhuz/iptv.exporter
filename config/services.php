@@ -75,4 +75,11 @@ return [
         // v3 API key or v4 read access token
         'api_key' => env('TMDB_API_KEY'),
     ],
+
+    'jellyfin' => [
+        // e.g. http://192.168.1.10:8096; empty = no "Check Jellyfin" buttons
+        'base_url' => env('JELLYFIN_BASE_URL'),
+        // Dashboard -> API Keys
+        'api_key' => env('JELLYFIN_API_KEY'),
+    ],
 ];

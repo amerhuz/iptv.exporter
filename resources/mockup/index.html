@@ -237,16 +237,27 @@ if (new URLSearchParams(location.search).has('frame')) {
 
             <!-- Actions -->
             <div class="mt-5 flex flex-col sm:flex-row gap-2">
-              <button @click="download(current, {scope: current.type==='series' ? 'series' : 'movie'})"
+              <button x-show="current.type==='movie'" @click="download(current, {scope: 'movie'})"
                       class="flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-accent text-neutral-950 font-semibold active:scale-[.98]">
                 <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
-                <span x-text="current.type==='movie' ? 'Download' : `Download full series (${seasons(current).length} ${seasons(current).length === 1 ? 'season' : 'seasons'} · ${episodeCount(current)} episodes)`"></span>
+                <span x-text="jf.state==='done' && jf.result==='found' ? 'Download again' : 'Download'"></span>
+              </button>
+              <button x-show="current.type==='movie'" @click="checkJellyfin()" :disabled="jf.state==='checking'"
+                      class="flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-neutral-800 hover:bg-neutral-700 font-medium">
+                <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 5h16v11H4z"/><path d="M8 20h8M12 16v4"/><path d="M9 10.5l2 2 4-4"/></svg>
+                <span x-text="jf.state==='checking' ? 'Checking…' : 'Check Jellyfin'"></span>
               </button>
               <a x-show="current.d.trailer" :href="'https://www.youtube.com/watch?v=' + current.d.trailer" target="_blank" rel="noopener"
                  class="flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-neutral-800 hover:bg-neutral-700 font-medium">
                 <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg> Trailer
               </a>
             </div>
+          </div>
+
+          <div class="px-4" x-show="current.type==='movie' && jf.state==='done'">
+            <p class="mt-3 inline-flex items-center gap-2 text-sm rounded-lg px-3 py-2"
+               :class="jf.result==='found' ? 'bg-emerald-500/10 text-emerald-300' : 'bg-amber-500/10 text-amber-300'"
+               x-text="{found: '✓ Already in Jellyfin', missing: 'Not in Jellyfin yet', error: '⚠ Jellyfin is unreachable'}[jf.result]"></p>
           </div>
 
           <!-- Cast & crew -->
@@ -267,40 +278,80 @@ if (new URLSearchParams(location.search).has('frame')) {
             <p class="px-4 text-[11px] text-neutral-600 mt-1">Names come from the IPTV provider. With <code>TMDB_API_KEY</code> set, photos and character names come from TMDB.</p>
           </div>
 
-          <!-- Seasons + episodes -->
+          <!-- Seasons + episodes: tick what you want, one Download button at the bottom -->
           <div class="px-4 mt-8 space-y-3" x-show="current.type==='series'">
-            <h2 class="text-lg font-semibold">Seasons</h2>
+            <div class="flex items-center gap-3">
+              <label class="flex items-center gap-2.5 cursor-pointer">
+                <input type="checkbox" class="w-5 h-5 accent-[#f5b301]" :checked="state(allEps()) === 'all'" x-effect="$el.indeterminate = state(allEps()) === 'some'"
+                       @change="setMany(allEps(), $event.target.checked)">
+                <h2 class="text-lg font-semibold">Seasons</h2>
+              </label>
+              <span class="text-xs text-neutral-500" x-text="`${seasons(current).length} · ${episodeCount(current)} episodes`"></span>
+              <button @click="checkJellyfin()" :disabled="jf.state==='checking'"
+                      class="ml-auto flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-medium">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 5h16v11H4z"/><path d="M8 20h8M12 16v4"/><path d="M9 10.5l2 2 4-4"/></svg>
+                <span x-text="jf.state==='checking' ? 'Checking…' : 'Check Jellyfin'"></span>
+              </button>
+            </div>
+            <p x-show="jf.state==='done'" class="text-sm rounded-lg px-3 py-2"
+               :class="jf.result==='found' ? 'bg-emerald-500/10 text-emerald-300' : 'bg-amber-500/10 text-amber-300'"
+               x-text="jf.result==='found' ? `Jellyfin has ${libCount()} of ${episodeCount(current)}. The ${episodeCount(current) - libCount()} missing are selected.`
+                      : jf.result==='missing' ? 'Not found in Jellyfin. Nothing was selected.' : 'Jellyfin is unreachable. Nothing was selected.'"></p>
+            <p x-show="anchor" class="text-sm rounded-lg px-3 py-2 bg-accent-soft text-accent">Tap another episode to select the range. <button class="underline" @click="anchor=null">Cancel</button></p>
+            <!-- mockup only -->
+            <div class="flex gap-1.5 text-[11px] text-neutral-500 items-center">
+              <span>Mockup Jellyfin answer:</span>
+              <template x-for="r in ['found','missing','error']" :key="r">
+                <button @click="jfResult=r" class="px-2 py-0.5 rounded border" :class="jfResult===r ? 'border-accent text-accent' : 'border-neutral-700'" x-text="r"></button>
+              </template>
+            </div>
             <template x-for="season in seasons(current)" :key="season.n">
-              <div class="rounded-xl border border-neutral-800 bg-neutral-900 overflow-hidden" x-data="{open: season.n === seasons(current)[0].n}">
+              <div class="rounded-xl border border-neutral-800 bg-neutral-900 overflow-hidden" x-data="{open: season.n === seasons(current)[0].n}" x-init="$watch('jfRun', () => open = state(season.episodes) !== 'none')">
                 <div class="flex items-center gap-3 p-3">
-                  <button @click="open=!open" class="flex-1 flex items-center gap-2 text-left">
-                    <svg class="w-4 h-4 transition" :class="open && 'rotate-90'" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+                  <input type="checkbox" class="w-5 h-5 accent-[#f5b301] shrink-0" :aria-label="'Select season ' + season.n"
+                         :checked="state(season.episodes) === 'all'" x-effect="$el.indeterminate = state(season.episodes) === 'some'"
+                         @change="setMany(season.episodes, $event.target.checked)">
+                  <button @click="open=!open" class="flex-1 flex items-center gap-2 text-left min-w-0">
                     <span class="font-semibold" x-text="'Season ' + season.n"></span>
-                    <span class="text-sm text-neutral-500" x-text="season.episodes.length + ' episodes'"></span>
-                  </button>
-                  <button @click="download(current, {scope:'season', season: season.n})"
-                          class="flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-accent font-medium">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
-                    Season
+                    <span class="text-sm text-neutral-500 truncate" x-text="seasonNote(season)"></span>
+                    <span x-show="jf.result==='found' && season.episodes.every(e => lib[e.id])" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400">✓ In library</span>
+                    <svg class="w-4 h-4 ml-auto shrink-0 transition text-neutral-500" :class="open && 'rotate-90'" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
                   </button>
                 </div>
                 <ul x-show="open" x-collapse class="divide-y divide-neutral-800 border-t border-neutral-800 max-h-[28rem] overflow-y-auto">
                   <template x-for="ep in season.episodes" :key="ep.id">
-                    <li class="flex items-center gap-3 px-3 py-2.5">
+                    <li class="flex items-center gap-3 px-3 py-2.5 cursor-pointer select-none"
+                        :class="[sel[ep.id] && 'bg-accent/5', anchor===ep.id && 'ring-1 ring-inset ring-accent', lib[ep.id] && !sel[ep.id] && 'text-neutral-500']"
+                        @click="tapEpisode(ep, $event)" @pointerdown="pressStart(ep)" @pointerup="pressEnd()" @pointerleave="pressEnd()" @contextmenu.prevent>
+                      <input type="checkbox" class="w-5 h-5 accent-[#f5b301] shrink-0 pointer-events-none" :checked="!!sel[ep.id]" tabindex="-1">
                       <span class="text-xs font-mono text-neutral-500 w-14 shrink-0" x-text="code(season.n, ep.n)"></span>
                       <span class="flex-1 min-w-0 truncate text-sm" dir="auto" x-text="epTitle(ep)"></span>
-                      <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-neutral-800 text-neutral-300" x-show="res(ep.height)" x-text="res(ep.height)"></span>
+                      <span x-show="lib[ep.id]" class="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400">In library</span>
+                      <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-neutral-800 text-neutral-300" x-show="res(ep.height) && !lib[ep.id]" x-text="res(ep.height)"></span>
                       <span class="text-xs text-neutral-500 hidden sm:inline w-14 text-right" x-text="dur(ep.duration)"></span>
-                      <button @click="download(current, {scope:'episode', season: season.n, ep})" :aria-label="'Download ' + code(season.n, ep.n)"
-                              class="w-9 h-9 grid place-items-center rounded-lg hover:bg-neutral-800 text-neutral-300 hover:text-accent">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
-                      </button>
                     </li>
                   </template>
                 </ul>
               </div>
             </template>
+            <div class="h-20"></div>
           </div>
+          </div>
+
+          <!-- One Download button for the series, always at the bottom -->
+          <div x-show="current.type==='series'" class="fixed inset-x-0 bottom-0 z-30 bg-neutral-950/95 backdrop-blur border-t border-neutral-800 pb-[env(safe-area-inset-bottom)]">
+            <div class="max-w-6xl mx-auto px-4 py-3 flex items-center gap-3">
+              <div class="min-w-0 flex-1">
+                <p class="text-sm font-semibold" x-text="selCount() ? `${selCount()} ${selCount()===1 ? 'episode' : 'episodes'} selected` : 'Select episodes to download'"></p>
+                <p class="text-xs text-neutral-500 truncate" x-text="selCount() ? selSummary() : 'Tick seasons or episodes, or use Check Jellyfin'"></p>
+              </div>
+              <button x-show="selCount()" @click="sel = {}; anchor = null" class="text-sm text-neutral-400 px-2">Clear</button>
+              <button @click="download(current, {scope: 'selection', ids: selIds()})" :disabled="!selCount()"
+                      class="flex items-center gap-2 px-5 py-3 rounded-xl bg-accent text-neutral-950 font-semibold active:scale-[.98] disabled:bg-neutral-800 disabled:text-neutral-500">
+                <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
+                Download
+              </button>
+            </div>
           </div>
         </div>
       </template>
@@ -437,6 +488,7 @@ for (const type of ['movie', 'series']) for (const raw of S.items[type]) {
 function app() {
   return {
     S, route: { screen: 'home' }, query: '', tab: 'movie', catFilter: '', catShown: 10,
+    sel: {}, lib: {}, jf: { state: 'idle' }, jfRun: 0, jfResult: 'found', anchor: null, pressTimer: null, longPressed: false,
     sheet: null, refreshing: false, refreshDone: false, refreshStep: 0, updatedAt: 'today 21:02',
     downloaders: ['Gopeed', 'Aria2', 'JDownloader', 'Guzzle', 'CurlFileDownloader', 'Test'],
 
@@ -464,6 +516,7 @@ function app() {
       if (this.route.screen !== 'categories' || prev.type !== this.route.type) { this.catShown = 10; this.catFilter = ''; }
       if (this.route.screen !== 'search' && this.route.screen !== prev.screen) window.scrollTo({ top: 0 });
       if (kind !== 'search') this.query = '';
+      if (prev.id !== this.route.id) { this.sel = {}; this.lib = {}; this.jf = { state: 'idle' }; this.anchor = null; }
       if (b === 'download' && this.current) this.$nextTick(() => this.download(this.current, { scope: kind }));
     },
 
@@ -536,9 +589,10 @@ function app() {
       const seasons = d.seasons || [{ n: 1, episodes: [{ id: 'x', n: 1, ext: 'mkv' }] }]; // real app fetches get_series_info first
       const files = [];
       for (const s of seasons) {
-        if (opts.scope !== 'series' && s.n !== opts.season) continue;
+        if (!['series', 'selection'].includes(opts.scope) && s.n !== opts.season) continue;
         for (const e of s.episodes) {
           if (opts.scope === 'episode' && e.id !== opts.ep.id) continue;
+          if (opts.scope === 'selection' && !opts.ids.includes(String(e.id))) continue;
           files.push(`series/${t}.[tmdbid-${item.tmdb || 0}]/${t}.s${pad(s.n)}/${t}.S${pad(s.n)}E${pad(e.n)}.${e.ext || 'mkv'}`);
         }
       }
@@ -548,13 +602,70 @@ function app() {
       if (opts.scope === 'movie') return 'Movie';
       if (opts.scope === 'series') return `Full series · ${n} episodes`;
       if (opts.scope === 'season') return `Season ${opts.season} · ${n} episodes`;
+      if (opts.scope === 'selection') return `${n} selected ${n === 1 ? 'episode' : 'episodes'} · ${this.selSummary()}`;
       return `Episode ${this.code(opts.season, opts.ep.n)}`;
     },
     // One tap opens the name check; nothing is sent until "Send" is pressed.
     download(item, opts) {
       this.sheet = { item, opts, folder: this.folderTitle(item), downloader: 'Gopeed', state: 'confirm' };
     },
-    files(s) { return this.buildFiles(s.item, s.opts, s.folder.trim()); },
+
+    // ---- Series selection ----
+    allEps() { return this.seasons(this.current).flatMap(s => s.episodes); },
+    state(eps) { const n = eps.filter(e => this.sel[e.id]).length; return n === 0 ? 'none' : n === eps.length ? 'all' : 'some'; },
+    setMany(eps, on) { const sel = { ...this.sel }; for (const e of eps) on ? sel[e.id] = true : delete sel[e.id]; this.sel = sel; this.anchor = null; },
+    selIds() { return Object.keys(this.sel); },
+    selCount() { return this.selIds().length; },
+    seasonNote(season) {
+      const n = season.episodes.filter(e => this.sel[e.id]).length;
+      return n ? `${n} of ${season.episodes.length} selected` : `${season.episodes.length} episodes`;
+    },
+    // "S01 E07–E08, S02 all"
+    selSummary() {
+      return this.seasons(this.current).map(s => {
+        const picked = s.episodes.filter(e => this.sel[e.id]);
+        if (!picked.length) return null;
+        if (picked.length === s.episodes.length) return `S${pad(s.n)} all`;
+        const runs = []; let start = null, prev = null;
+        for (const e of s.episodes) {
+          if (this.sel[e.id]) { if (start === null) start = e.n; prev = e.n; }
+          else if (start !== null) { runs.push([start, prev]); start = null; }
+        }
+        if (start !== null) runs.push([start, prev]);
+        return `S${pad(s.n)} ` + runs.map(([a, b]) => a === b ? `E${pad(a)}` : `E${pad(a)}–E${pad(b)}`).join(', ');
+      }).filter(Boolean).join(' · ');
+    },
+    // Tap toggles; long-press (or Shift+click) sets a range start, the next tap selects everything in between.
+    pressStart(ep) { this.longPressed = false; this.pressTimer = setTimeout(() => { this.longPressed = true; this.anchor = ep.id; navigator.vibrate?.(20); }, 450); },
+    pressEnd() { clearTimeout(this.pressTimer); },
+    tapEpisode(ep, e) {
+      if (this.longPressed) { this.longPressed = false; return; }
+      const all = this.allEps();
+      if (e.shiftKey && !this.anchor && this.lastTap) this.anchor = this.lastTap;
+      if (this.anchor && this.anchor !== ep.id) {
+        const [a, b] = [all.findIndex(x => x.id === this.anchor), all.findIndex(x => x.id === ep.id)].sort((x, y) => x - y);
+        this.setMany(all.slice(a, b + 1), true);
+        return;
+      }
+      if (this.anchor === ep.id) { this.anchor = null; return; }
+      const sel = { ...this.sel }; sel[ep.id] ? delete sel[ep.id] : sel[ep.id] = true; this.sel = sel;
+      this.lastTap = ep.id;
+    },
+    // Simulated Jellyfin: an airing show where all but the last 2 episodes are already downloaded.
+    checkJellyfin() {
+      this.jf = { state: 'checking' };
+      setTimeout(() => {
+        const result = this.jfResult, lib = {}, sel = {};
+        if (this.current.type === 'series') {
+          const all = this.allEps();
+          if (result === 'found') all.forEach((e, i) => i < all.length - 2 ? lib[e.id] = true : sel[e.id] = true);
+          this.lib = lib; if (result === 'found') this.sel = sel;
+        }
+        this.jf = { state: 'done', result }; this.jfRun++;
+      }, 600);
+    },
+    libCount() { return Object.keys(this.lib).length; },
+        files(s) { return this.buildFiles(s.item, s.opts, s.folder.trim()); },
     hasArabic(t) { return /\p{Script=Arabic}/u.test(t || ''); },
     canSend(s) { return s.folder.trim().length >= 2 && !this.hasArabic(s.folder); },
     confirmSend() {

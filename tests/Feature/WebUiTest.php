@@ -31,6 +31,8 @@ class WebUiTest extends TestCase
             'services.web.password' => null,
             'services.web.default_downloader' => 'Gopeed',
             'services.tmdb.api_key' => null,
+            'services.jellyfin.base_url' => null,
+            'services.jellyfin.api_key' => null,
         ]);
         Http::preventStrayRequests();
         Http::fake([
@@ -138,6 +140,104 @@ class WebUiTest extends TestCase
         $this->postJson('/download', ['type' => 'series', 'id' => 14417, 'scope' => 'episode', 'episode_id' => '615393', 'folder_title' => 'The Ark', 'downloader' => 'Test'])
             ->assertOk()
             ->assertJsonPath('results', [['file' => 'series/the.ark.[tmdbid-47663]/the.ark.s02/the.ark.S02E01.mp4', 'ok' => true]]);
+    }
+
+    public function test_selected_episodes_are_sent_in_order(): void
+    {
+        $this->postJson('/download/preview', ['type' => 'series', 'id' => 14417, 'scope' => 'selection', 'episode_ids' => ['615393', '615391', '615392']])
+            ->assertOk()
+            ->assertJsonPath('summary', '3 selected episodes · S01 E01–E02 · S02 E01');
+
+        $this->postJson('/download', ['type' => 'series', 'id' => 14417, 'scope' => 'selection', 'episode_ids' => ['615393', '615391'], 'folder_title' => 'The Ark', 'downloader' => 'Gopeed'])
+            ->assertOk()
+            ->assertJsonPath('sent', 2)
+            ->assertJsonPath('results.0.file', 'series/the.ark.[tmdbid-47663]/the.ark.s01/the.ark.S01E01.mkv')
+            ->assertJsonPath('results.1.file', 'series/the.ark.[tmdbid-47663]/the.ark.s02/the.ark.S02E01.mp4');
+        Http::assertSentCount(3); // details + 2 Gopeed tasks
+
+        $this->postJson('/download', ['type' => 'series', 'id' => 14417, 'scope' => 'selection', 'episode_ids' => [], 'folder_title' => 'The Ark', 'downloader' => 'Test'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('episode_ids');
+    }
+
+    public function test_series_page_has_episode_picker_and_jellyfin_button_only_when_configured(): void
+    {
+        $this->get('/series/14417')->assertOk()
+            ->assertSee('seriesPicker(', false)
+            ->assertSee('Select episodes to download')
+            ->assertDontSee('Check Jellyfin')
+            ->assertDontSee('Download full series');
+
+        $this->configureJellyfin();
+        $this->get('/series/14417')->assertOk()->assertSee('Check Jellyfin');
+        $this->get('/movie/789704')->assertOk()->assertSee('Check Jellyfin');
+    }
+
+    public function test_jellyfin_check_returns_episodes_already_in_the_library(): void
+    {
+        $this->configureJellyfin();
+        Http::fake([
+            'jellyfin.test/Items*' => Http::response(['Items' => [
+                ['Id' => 'other', 'Name' => 'The Ark', 'ProviderIds' => ['Tmdb' => '1']],
+                ['Id' => 'ark', 'Name' => 'The Ark', 'ProviderIds' => ['Tmdb' => '47663']],
+            ]]),
+            'jellyfin.test/Shows/ark/Episodes*' => Http::response(['Items' => [
+                ['ParentIndexNumber' => 1, 'IndexNumber' => 1, 'LocationType' => 'FileSystem'],
+                ['ParentIndexNumber' => 1, 'IndexNumber' => 2, 'LocationType' => 'Virtual'],
+            ]]),
+        ]);
+
+        $this->postJson('/jellyfin/check', ['type' => 'series', 'id' => 14417])
+            ->assertOk()
+            ->assertJson(['found' => true, 'matched_by' => 'tmdb', 'in_library' => ['615391'], 'error' => null]);
+
+        Http::assertSent(fn (Request $request) => str_starts_with($request->url(), 'http://jellyfin.test/Items')
+            && $request->header('Authorization') === ['MediaBrowser Token="jf-key"']);
+    }
+
+    public function test_jellyfin_matches_our_folder_name_when_metadata_has_no_tmdb_id(): void
+    {
+        $this->configureJellyfin();
+        Http::fake([
+            'jellyfin.test/Items*' => Http::response(['Items' => [
+                ['Id' => 'ark', 'Name' => 'the.ark', 'ProviderIds' => [], 'Path' => '/media/series/the.ark.[tmdbid-47663]'],
+            ]]),
+            'jellyfin.test/Shows/ark/Episodes*' => Http::response(['Items' => [
+                ['ParentIndexNumber' => 1, 'IndexNumber' => 1, 'IndexNumberEnd' => 2],
+            ]]),
+        ]);
+
+        $this->postJson('/jellyfin/check', ['type' => 'series', 'id' => 14417])
+            ->assertOk()
+            ->assertJson(['found' => true, 'matched_by' => 'path', 'in_library' => ['615391', '615392']]);
+    }
+
+    public function test_jellyfin_problems_are_reported_without_failing(): void
+    {
+        $this->configureJellyfin();
+        Http::fake(['jellyfin.test/*' => Http::response('nope', 401)]);
+
+        $this->postJson('/jellyfin/check', ['type' => 'movie', 'id' => 789704])
+            ->assertOk()
+            ->assertJson(['found' => false, 'in_library' => []])
+            ->assertJsonPath('error', 'Jellyfin refused the API key (check JELLYFIN_API_KEY).');
+    }
+
+    public function test_jellyfin_check_finds_movies_by_name_and_is_off_when_not_configured(): void
+    {
+        $this->postJson('/jellyfin/check', ['type' => 'movie', 'id' => 789704])->assertNotFound();
+
+        $this->configureJellyfin();
+        Http::fake(['jellyfin.test/Items*' => Http::response(['Items' => [['Id' => 'm1', 'Name' => 'Gunshot', 'ProviderIds' => []]]])]);
+
+        $this->postJson('/jellyfin/check', ['type' => 'movie', 'id' => 789704])
+            ->assertOk()
+            ->assertJson(['found' => true, 'name' => 'Gunshot', 'matched_by' => 'name']);
+    }
+
+    private function configureJellyfin(): void
+    {
+        config(['services.jellyfin.base_url' => 'http://jellyfin.test/', 'services.jellyfin.api_key' => 'jf-key']);
     }
 
     public function test_pages_link_the_app_manifest_and_tab_bar(): void
