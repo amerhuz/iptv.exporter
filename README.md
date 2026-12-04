@@ -53,6 +53,8 @@ Set these in `.env` locally, or as container environment variables in Docker (Zi
 | `GOPEED_API_KEY`      | –                            |
 | `GOPEED_DEFAULT_PATH` | `/app/Downloads/`            |
 
+`GOPEED_API_KEY` is sent as Gopeed's `X-Api-Token` header. Set it if Gopeed has an API token configured.
+
 ### Aria2
 
 | Variable             | Default                     |
@@ -99,6 +101,7 @@ Open the app in a browser (`http://<device-ip>:8001` in Docker, or `php artisan 
   - With TMDB, the page shows the person's whole filmography. Works in your catalogue are marked "Available · N options"; the others are dimmed.
   - Tapping an available work lists every copy the provider has (badges such as `AR-SUBS`, `4K-AR`, `FR`, `4K`, `HDR`), each with Open and Download.
   - Names without a TMDB profile (common for Arabic series) list the series whose cast or director mentions the name.
+- **Downloads** (the Gopeed logo, top right) lists what this app sent to Gopeed, in three tabs: **Active** (downloading, queued, paused), **Completed** and **Failed**. Series episodes are grouped under their show folder. It's view-only: pause, retry and delete in Gopeed. The badge counts files downloading right now. Tasks are recognised by the Gopeed label `app=iptv-exporter`, which this app adds to every task it creates. Downloads sent before this feature, or added in Gopeed by hand, don't appear. The button only shows when `GOPEED_BASE_URL` is set.
 - **Refresh catalogue** (top right) downloads the movie and series lists again in the background and rebuilds the search index. Progress shows under the header.
 
 The search uses a SQLite index at `storage/app/private/catalogue.sqlite`, built from the JSON files. `php artisan iptv:index` rebuilds it from the existing JSON without downloading anything.

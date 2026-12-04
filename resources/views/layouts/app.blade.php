@@ -58,6 +58,16 @@
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
                 <span>Install<span class="hidden md:inline"> app</span></span>
             </button>
+            @if (filled(config('services.gopeed.base_url')))
+                {{-- Gopeed downloads page; the badge counts files downloading right now --}}
+                <a href="{{ route('downloads') }}" title="Gopeed downloads" x-data="gopeedBadge(@js(route('downloads.data')))"
+                   class="relative flex items-center gap-2 text-sm px-3 py-2 rounded-lg transition {{ request()->routeIs('downloads') ? 'bg-neutral-700 ring-1 ring-[#5dc76c]/60' : 'bg-neutral-800 hover:bg-neutral-700' }}">
+                    <img src="/icons/gopeed.svg" alt="" class="w-4 h-4">
+                    <span class="hidden lg:inline">Downloads</span>
+                    <span x-show="downloading" x-cloak x-text="downloading"
+                          class="absolute -top-1.5 -right-1.5 min-w-[1.15rem] h-[1.15rem] px-1 rounded-full bg-[#5dc76c] text-neutral-950 text-[10px] font-bold grid place-items-center"></span>
+                </a>
+            @endif
             <button type="button" @click="start()" :disabled="running" title="Refresh catalogue"
                     class="flex items-center gap-2 text-sm px-3 py-2 rounded-lg bg-neutral-800 hover:bg-neutral-700 disabled:opacity-60">
                 <svg class="w-4 h-4" :class="running && 'animate-spin'" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4v6h6M20 20v-6h-6M5 13a7 7 0 0012 4M19 11A7 7 0 007 7"/></svg>

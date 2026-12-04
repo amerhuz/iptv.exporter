@@ -127,7 +127,7 @@ class ExportService
 
         switch ($downloader) {
             case DownloaderTypeEnum::GOPEED:
-                $results = (new GopeedService)->createTask($url, $file_name, $is_series ? $path : $path.'/'.$package);
+                $results = (new GopeedService)->createTask($url, $file_name, $is_series ? $path : $path.'/'.$package, ['type' => $this->type]);
 
                 return $this->status($url, $path.'/'.$package, $file_name, $results);
 
