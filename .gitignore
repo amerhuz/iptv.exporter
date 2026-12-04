@@ -20,3 +20,5 @@ yarn-error.log
 /.vscode
 /.zed
 /.DS_Store
+/resources/mockup/sample-data.js
+/resources/mockup/person-data.js

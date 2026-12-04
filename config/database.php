@@ -31,6 +31,29 @@ return [
 
     'connections' => [
 
+        // Search index of the IPTV catalogue, rebuilt from the JSON files (see CatalogueIndexer).
+        // Lives on the storage bind mount so it survives container restarts.
+        'catalogue' => [
+            'driver' => 'sqlite',
+            'database' => env('CATALOGUE_DATABASE', storage_path('app/private/catalogue.sqlite')),
+            'prefix' => '',
+            'foreign_key_constraints' => false,
+            'busy_timeout' => 5000,
+            'journal_mode' => null,
+            'synchronous' => null,
+        ],
+
+        // Movie genres fetched from TMDB by iptv:genres. Persistent: not rebuilt with the catalogue index.
+        'tmdb' => [
+            'driver' => 'sqlite',
+            'database' => env('TMDB_DATABASE', storage_path('app/private/tmdb.sqlite')),
+            'prefix' => '',
+            'foreign_key_constraints' => false,
+            'busy_timeout' => 5000,
+            'journal_mode' => null,
+            'synchronous' => null,
+        ],
+
         'sqlite' => [
             'driver' => 'sqlite',
             'url' => env('DB_URL'),

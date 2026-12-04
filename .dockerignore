@@ -8,7 +8,15 @@ Dockerfile
 /public/storage
 /public/bucket
 /storage/*.key
-/storage/private/*.json
+# Runtime data: catalogue JSON, search index, refresh status, logs, caches (bind-mounted in the container)
+/storage/app/private/**
+!/storage/app/private/.gitignore
+/storage/logs/*.log
+/storage/framework/cache/data
+/storage/framework/sessions/*
+/storage/framework/views/*.php
+# Static UI mockup and its generated sample data
+/resources/mockup
 /vendor
 .env
 # .env.example

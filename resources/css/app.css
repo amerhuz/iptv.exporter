@@ -1,0 +1,53 @@
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/inter/700.css';
+@import '@fontsource/noto-sans-arabic/400.css';
+@import '@fontsource/noto-sans-arabic/600.css';
+@import '@fontsource/noto-sans-arabic/700.css';
+
+@import 'tailwindcss';
+
+/* Only scan the app's own templates and scripts (not the static mockup) */
+@source not '../mockup';
+
+@theme {
+    --font-sans: 'Inter', 'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif;
+    --color-accent: #f5b301;
+    --color-accent-soft: #3a2f0b;
+}
+
+[x-cloak] {
+    display: none !important;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+    display: none;
+}
+
+.no-scrollbar {
+    scrollbar-width: none;
+    /* Swiping a poster row shouldn't trigger the browser's back gesture */
+    overscroll-behavior-x: contain;
+}
+
+/* Installed app: no iOS/Android link preview callout on long-press */
+a,
+button {
+    -webkit-touch-callout: none;
+}
+
+/* Arabic glyphs need a little more line height to avoid clipped diacritics */
+[dir='rtl'],
+:lang(ar) {
+    line-height: 1.7;
+}
+
+body {
+    -webkit-tap-highlight-color: transparent;
+}
+
+button,
+[role='button'] {
+    cursor: pointer;
+}

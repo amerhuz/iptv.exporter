@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>IPTV Exporter: UI mockup</title>
+<!-- MOCKUP ONLY: CDN assets. The real app will self-host via Vite. -->
+<script src="https://cdn.tailwindcss.com?plugins=line-clamp"></script>
+<script src="sample-data.js"></script>
+<script src="person-data.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@alpinejs/collapse@3.x.x/dist/cdn.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script>
+tailwind.config = {
+  theme: { extend: {
+    fontFamily: { sans: ['Inter', '"Noto Sans Arabic"', 'system-ui', 'sans-serif'] },
+    colors: { accent: { DEFAULT: '#f5b301', soft: '#3a2f0b' } },
+  } }
+}
+</script>
+<style>
+  [x-cloak] { display: none !important; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { scrollbar-width: none; }
+  /* Arabic glyphs need a little more line height to avoid clipped diacritics */
+  [dir="rtl"], :lang(ar) { line-height: 1.7; }
+  body { -webkit-tap-highlight-color: transparent; }
+</style>
+</head>
+<body class="h-full bg-neutral-950 text-neutral-100 font-sans antialiased">
+
+<!-- Phone-frame preview: index.html?frame renders this same page inside a 390px iframe -->
+<script>
+if (new URLSearchParams(location.search).has('frame')) {
+  document.addEventListener('DOMContentLoaded', () => {
+    document.body.innerHTML = `<div class="min-h-full flex flex-col items-center justify-center gap-4 py-8 bg-neutral-900">
+      <a href="index.html" class="text-sm text-neutral-400 underline">Back to full-width view</a>
+      <iframe src="index.html${location.hash}" class="w-[390px] h-[800px] rounded-[2.5rem] border-[10px] border-neutral-700 bg-neutral-950"></iframe></div>`;
+  });
+}
+</script>
+
+<div x-data="app()" x-init="init()" x-cloak class="min-h-full pb-[env(safe-area-inset-bottom)]">
+
+  <!-- Mockup banner -->
+  <div class="bg-accent text-neutral-950 text-xs font-semibold text-center py-1 px-2">
+    Static mockup with sample data. Nothing is downloaded.
+    <a href="?frame" class="underline ml-1 hidden sm:inline">Phone preview</a>
+    <span class="ml-1">· Person pages:</span>
+    <template x-for="p in PEOPLE" :key="p.id"><a :href="'#person/' + p.id" class="underline ml-1" x-text="p.name"></a></template>
+  </div>
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-neutral-950/90 backdrop-blur border-b border-neutral-800">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center gap-2 sm:gap-3">
+      <a href="#" class="flex items-center gap-2 font-bold text-lg shrink-0 mr-1">
+        <span class="w-8 h-8 rounded-lg bg-accent text-neutral-950 grid place-items-center">
+          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M4 6h16v10H4zM8 19h8v-2H8z"/></svg>
+        </span>
+        <span>IPTV<span class="hidden sm:inline"> Exporter</span></span>
+      </a>
+
+      <label class="relative w-full sm:w-auto sm:flex-1 sm:max-w-xl order-last sm:order-none">
+        <svg class="w-5 h-5 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input type="search" x-model.debounce.250ms="query" @input="if (query.trim()) nav('search/' + encodeURIComponent(query.trim()), true)"
+               dir="auto" placeholder="Search movies & series… / ابحث عن فيلم أو مسلسل"
+               class="w-full bg-neutral-900 border border-neutral-800 focus:border-accent focus:ring-0 rounded-xl pl-10 pr-3 py-2.5 text-base placeholder:text-neutral-500">
+      </label>
+
+      <!-- Movies / Series / Refresh -->
+      <nav class="ml-auto flex items-center gap-1.5 sm:gap-2">
+        <template x-for="t in [{k:'movie', l:'Movies'}, {k:'series', l:'Series'}]" :key="t.k">
+          <a :href="'#categories/' + t.k"
+             class="flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg transition"
+             :class="route.type === t.k && ['categories','category'].includes(route.screen) ? 'bg-accent text-neutral-950' : 'bg-neutral-800 hover:bg-neutral-700'">
+            <svg x-show="t.k==='movie'" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>
+            <svg x-show="t.k==='series'" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 3l4 3 4-3"/></svg>
+            <span x-text="t.l"></span>
+          </a>
+        </template>
+        <button @click="refresh()" :disabled="refreshing" title="Refresh catalogue"
+                class="flex items-center gap-2 text-sm px-3 py-2 rounded-lg bg-neutral-800 hover:bg-neutral-700 disabled:opacity-60">
+          <svg class="w-4 h-4" :class="refreshing && 'animate-spin'" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4v6h6M20 20v-6h-6M5 13a7 7 0 0012 4M19 11A7 7 0 007 7"/></svg>
+          <span class="hidden lg:inline" x-text="refreshing ? 'Refreshing…' : 'Refresh catalogue'"></span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Refresh progress -->
+    <div x-show="refreshing || refreshDone" x-transition class="max-w-7xl mx-auto px-4 pb-3 text-xs text-neutral-400">
+      <div class="flex flex-wrap gap-x-4">
+        <span x-text="refreshStep >= 1 ? `✓ movies.json (${fmt(S.totals.movie)})` : '… movies.json'"></span>
+        <span x-text="refreshStep >= 2 ? `✓ series.json (${fmt(S.totals.series)})` : (refreshStep >= 1 ? '… series.json' : '')"></span>
+        <span x-show="refreshStep >= 3" class="text-emerald-400">✓ Categories + search index rebuilt</span>
+      </div>
+      <div class="mt-1 h-1 rounded bg-neutral-800 overflow-hidden"><div class="h-full bg-accent transition-all duration-700" :style="`width:${refreshStep/3*100}%`"></div></div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-5">
+
+    <!-- ============ HOME ============ -->
+    <section x-show="route.screen==='home'">
+      <p class="text-xs text-neutral-500 mb-4">Catalogue updated <span x-text="updatedAt"></span> · <span x-text="fmt(S.totals.movie)"></span> movies · <span x-text="fmt(S.totals.series)"></span> series</p>
+
+      <template x-for="row in [{key:'movie', label:'Latest movies'}, {key:'series', label:'Latest series'}]" :key="row.key">
+        <div class="mb-8">
+          <div class="flex items-baseline justify-between mb-3">
+            <h2 class="text-lg font-semibold" x-text="row.label"></h2>
+            <a class="text-sm text-accent" :href="'#categories/' + row.key">See all →</a>
+          </div>
+          <div class="flex gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory -mx-4 px-4 pb-2">
+            <template x-for="item in S.home[row.key].map(id => get(row.key, id))" :key="row.key + item.id">
+              <div class="snap-start shrink-0 w-32 sm:w-40" x-html="cardHtml(item)"></div>
+            </template>
+          </div>
+        </div>
+      </template>
+    </section>
+
+    <!-- ============ CATEGORIES (Movies / Series) ============ -->
+    <section x-show="route.screen==='categories'">
+      <div class="flex flex-wrap items-end gap-3 mb-5">
+        <div>
+          <h1 class="text-2xl font-bold" x-text="route.type==='movie' ? 'Movies' : 'Series'"></h1>
+          <p class="text-xs text-neutral-500"><span x-text="cats(route.type).length"></span> categories · <span x-text="fmt(S.totals[route.type] || 0)"></span> titles</p>
+        </div>
+        <label class="relative ml-auto w-full sm:w-72">
+          <svg class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 5h18M6 12h12M10 19h4"/></svg>
+          <input x-model.debounce.200ms="catFilter" dir="auto" placeholder="Filter categories… / تصفية الأقسام"
+                 class="w-full bg-neutral-900 border border-neutral-800 focus:border-accent focus:ring-0 rounded-lg pl-9 pr-3 py-2 text-sm placeholder:text-neutral-500">
+        </label>
+      </div>
+
+      <!-- Genre chips (movies: TMDB genres; series: provider genres mapped to English) -->
+      <div class="mb-1 flex items-baseline gap-2"><h2 class="text-sm font-semibold text-neutral-300">Genres</h2>
+        <span class="text-[11px] text-neutral-600" x-show="route.type==='movie'">sample counts in the mockup</span></div>
+      <div class="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 pb-4 mb-1">
+        <template x-for="g in genres(route.type)" :key="'g' + g.name">
+          <a :href="`#genre/${route.type}/${encodeURIComponent(g.name)}`"
+             class="shrink-0 text-xs px-3 py-1.5 rounded-full bg-neutral-800 text-neutral-200 hover:bg-accent hover:text-neutral-950 whitespace-nowrap">
+            <span x-text="g.name"></span> <span class="opacity-60 ml-0.5" x-text="short(g.count)"></span>
+          </a>
+        </template>
+      </div>
+
+      <!-- Category chips: quick jump -->
+      <h2 class="text-sm font-semibold text-neutral-300 mb-1">Categories</h2>
+      <div class="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 pb-4 mb-2">
+        <template x-for="c in filteredCats" :key="'chip' + c.id">
+          <a :href="`#category/${route.type}/${c.id}`"
+             class="shrink-0 text-xs px-3 py-1.5 rounded-full border border-neutral-700 text-neutral-300 hover:border-accent hover:text-accent whitespace-nowrap">
+            <bdi x-text="c.name"></bdi> <span class="text-neutral-500 ml-0.5" x-text="c.count"></span>
+          </a>
+        </template>
+      </div>
+
+      <!-- One row per category, as on Home -->
+      <template x-for="c in filteredCats.slice(0, catShown)" :key="'row' + c.id">
+        <div class="mb-7">
+          <div class="flex items-baseline gap-3 mb-3">
+            <h2 class="text-base sm:text-lg font-semibold min-w-0 truncate" dir="auto" x-text="c.name"></h2>
+            <span class="text-xs text-neutral-500 shrink-0" x-text="fmt(c.count)"></span>
+            <a class="ml-auto text-sm text-accent shrink-0" :href="`#category/${route.type}/${c.id}`">See all →</a>
+          </div>
+          <div class="flex gap-3 overflow-x-auto no-scrollbar snap-x -mx-4 px-4 pb-2">
+            <template x-for="item in c.ids.map(id => get(route.type, id)).filter(Boolean)" :key="c.id + '-' + item.id">
+              <div class="snap-start shrink-0 w-28 sm:w-36" x-html="cardHtml(item)"></div>
+            </template>
+          </div>
+        </div>
+      </template>
+      <button x-show="filteredCats.length > catShown" @click="catShown += 10"
+              class="w-full py-3 rounded-xl border border-neutral-800 text-sm text-neutral-300 hover:bg-neutral-900">
+        Show more categories (<span x-text="filteredCats.length - catShown"></span> left)
+      </button>
+      <p x-show="!filteredCats.length" class="text-neutral-500 text-center py-16">No category matches.</p>
+    </section>
+
+    <!-- ============ ONE CATEGORY ============ -->
+    <section x-show="route.screen==='category' && currentCat">
+      <template x-if="currentCat">
+        <div>
+          <a :href="'#categories/' + route.type" class="text-sm text-neutral-400 hover:text-accent">← <span x-text="route.type==='movie' ? 'Movies' : 'Series'"></span></a>
+          <div class="flex items-baseline gap-3 mt-2 mb-5">
+            <h1 class="text-2xl font-bold" dir="auto" x-text="currentCat.name"></h1>
+            <span class="text-sm text-neutral-500" x-text="fmt(currentCat.count) + ' titles'"></span>
+          </div>
+          <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-7 gap-3">
+            <template x-for="item in currentCat.ids.map(id => get(route.type, id)).filter(Boolean)" :key="item.id">
+              <div x-html="cardHtml(item)"></div>
+            </template>
+          </div>
+          <p class="text-xs text-neutral-600 mt-6" x-show="currentCat.count > currentCat.ids.length">
+            Mockup shows the latest <span x-text="currentCat.ids.length"></span>. The real page loads all <span x-text="fmt(currentCat.count)"></span>, newest first, 30 at a time as you scroll.
+          </p>
+        </div>
+      </template>
+    </section>
+
+    <!-- ============ ONE GENRE (per type: movie Drama is not series Drama) ============ -->
+    <section x-show="route.screen==='genre'">
+      <a :href="'#categories/' + route.type" class="text-sm text-neutral-400 hover:text-accent">← <span x-text="route.type==='movie' ? 'Movies' : 'Series'"></span></a>
+      <div class="flex items-baseline gap-3 mt-2 mb-5">
+        <h1 class="text-2xl font-bold"><span x-text="route.genre"></span> <span class="text-neutral-500 font-normal" x-text="route.type==='movie' ? 'movies' : 'series'"></span></h1>
+        <span class="text-sm text-neutral-500" x-text="fmt(genreItems().length) + ' in the sample'"></span>
+      </div>
+      <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-7 gap-3">
+        <template x-for="item in genreItems().slice(0, 60)" :key="item.id">
+          <div x-html="cardHtml(item)"></div>
+        </template>
+      </div>
+      <p class="text-xs text-neutral-600 mt-6">The real page loads every title in this genre, newest first, 30 at a time.</p>
+    </section>
+
+    <!-- ============ PERSON (TMDB filmography, matched to the catalogue) ============ -->
+    <section x-show="route.screen==='person' && person">
+      <template x-if="person">
+        <div>
+          <div class="flex gap-4 items-start">
+            <img :src="person.photo" x-show="person.photo" class="w-24 sm:w-32 aspect-[2/3] object-cover rounded-xl bg-neutral-800 shrink-0">
+            <div class="min-w-0">
+              <h1 class="text-2xl font-bold" x-text="person.name"></h1>
+              <p class="text-sm text-neutral-400" x-text="[person.department, person.birthday && ('Born ' + person.birthday), person.place].filter(Boolean).join(' · ')"></p>
+              <p class="text-sm text-neutral-300 mt-2 whitespace-pre-line" :class="bioOpen ? '' : 'line-clamp-4'" x-text="person.bio"></p>
+              <button x-show="person.bio && person.bio.length > 240" @click="bioOpen = !bioOpen" class="text-sm text-accent mt-1" x-text="bioOpen ? 'Less' : 'More'"></button>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 mt-5 mb-4">
+            <template x-for="f in [{k:'all', l:'All'}, {k:'available', l:'Available only'}]" :key="f.k">
+              <button @click="workFilter = f.k" class="px-3 py-1.5 rounded-full text-sm border"
+                      :class="workFilter===f.k ? 'bg-accent text-neutral-950 border-accent' : 'border-neutral-700 text-neutral-300'"
+                      x-text="f.l + ' (' + personWorks().filter(w => f.k==='all' || w.copies.length).length + ')'"></button>
+            </template>
+          </div>
+
+          <template x-for="sec in personSections()" :key="sec.label">
+            <div class="mb-8" x-show="sec.works.length">
+              <h2 class="text-lg font-semibold mb-3"><span x-text="sec.label"></span> <span class="text-sm text-neutral-500 font-normal" x-text="sec.works.length"></span></h2>
+              <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-7 gap-3">
+                <template x-for="w in sec.works" :key="sec.label + w.type + w.tmdb">
+                  <button @click="w.copies.length && (options = w)" class="text-left group" :class="w.copies.length ? '' : 'cursor-default'">
+                    <div class="relative aspect-[2/3] rounded-xl overflow-hidden bg-neutral-800 ring-1 ring-white/5" :class="w.copies.length ? '' : 'opacity-40 grayscale'">
+                      <div class="absolute inset-0 grid place-items-center p-2 text-center text-neutral-500 text-xs" x-text="w.title"></div>
+                      <img x-show="w.poster" :src="w.poster" loading="lazy" class="absolute inset-0 w-full h-full object-cover" onerror="this.remove()">
+                      <span x-show="w.copies.length" class="absolute bottom-1.5 left-1.5 right-1.5 text-center text-[11px] font-bold px-1.5 py-1 rounded-md bg-accent text-neutral-950"
+                            x-text="w.copies.length === 1 ? 'Available' : `Available · ${w.copies.length} options`"></span>
+                    </div>
+                    <p class="mt-1.5 text-sm leading-snug line-clamp-2" :class="w.copies.length ? '' : 'text-neutral-500'" x-text="w.title"></p>
+                    <p class="text-[11px] text-neutral-500 line-clamp-1" x-text="[w.year, w.roles.join(', ')].filter(Boolean).join(' · ')"></p>
+                    <p x-show="!w.copies.length" class="text-[11px] text-neutral-600">Not in catalogue</p>
+                  </button>
+                </template>
+              </div>
+            </div>
+          </template>
+        </div>
+      </template>
+    </section>
+
+    <!-- ============ PEOPLE fallback (name without a TMDB id): series cast/director text ============ -->
+    <section x-show="route.screen==='people'">
+      <h1 class="text-2xl font-bold" dir="auto" x-text="route.name"></h1>
+      <p class="text-sm text-neutral-500 mb-5">No TMDB profile for this name, so this lists series whose cast or director mentions it (movies have no cast in the catalogue).</p>
+      <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-7 gap-3">
+        <template x-for="item in peopleItems()" :key="item.id"><div x-html="cardHtml(item)"></div></template>
+      </div>
+      <p x-show="!peopleItems().length" class="text-neutral-500 py-10 text-center">No series in the sample mention this name.</p>
+    </section>
+
+    <!-- ============ SEARCH ============ -->
+    <section x-show="route.screen==='search'">
+      <div class="flex items-center gap-2 mb-4">
+        <template x-for="t in [{k:'movie',l:'Movies'},{k:'series',l:'Series'}]" :key="t.k">
+          <button @click="tab=t.k" class="px-4 py-1.5 rounded-full text-sm font-medium border"
+                  :class="tab===t.k ? 'bg-accent text-neutral-950 border-accent' : 'border-neutral-700 text-neutral-300'">
+            <span x-text="t.l"></span> <span class="opacity-70" x-text="'(' + results(t.k).length + ')'"></span>
+          </button>
+        </template>
+      </div>
+      <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-7 gap-3">
+        <template x-for="item in results(tab).slice(0, 60)" :key="item.id">
+          <div x-html="cardHtml(item)"></div>
+        </template>
+      </div>
+      <p x-show="results(tab).length===0" class="text-neutral-500 text-center py-16">No results. Try Arabic or English, e.g. “حب” or “noel”.</p>
+      <p class="text-xs text-neutral-600 mt-6">Mockup searches about 3,300 sample titles. The real search covers all titles and ignores Arabic diacritics and أ/ا/إ variants.</p>
+    </section>
+
+    <!-- ============ DETAIL ============ -->
+    <section x-show="route.screen==='detail' && current" class="-mx-4 -mt-5">
+      <template x-if="current">
+        <div>
+          <!-- Hero -->
+          <div class="relative">
+            <div class="h-48 sm:h-80 bg-neutral-800 bg-cover bg-top" :style="`background-image:url('${current.d.backdrop || current.backdrop || current.poster}')`"></div>
+            <div class="absolute inset-0 bg-gradient-to-t from-neutral-950 via-neutral-950/70 to-transparent"></div>
+            <button @click="history.back()" class="absolute top-3 left-3 w-9 h-9 grid place-items-center rounded-full bg-black/60">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+            </button>
+          </div>
+          <div class="max-w-5xl mx-auto">
+          <div class="px-4 -mt-24 sm:-mt-32 relative flex gap-4 items-end">
+            <img :src="current.poster" class="w-28 sm:w-44 aspect-[2/3] object-cover rounded-xl shadow-2xl bg-neutral-800 shrink-0" onerror="this.style.visibility='hidden'">
+            <div class="min-w-0 pb-1">
+              <div class="flex flex-wrap gap-1.5 mb-2 text-xs">
+                <span class="px-2 py-0.5 rounded bg-neutral-800 text-neutral-300" x-text="current.prefix" x-show="current.prefix"></span>
+                <span class="px-2 py-0.5 rounded bg-neutral-800 text-neutral-300" x-text="year(current)" x-show="year(current)"></span>
+                <span class="px-2 py-0.5 rounded bg-accent-soft text-accent" x-show="+current.rating > 0" x-text="'★ ' + (+current.rating).toFixed(1)"></span>
+                <span class="px-2 py-0.5 rounded bg-neutral-800 text-neutral-300" x-show="current.d.duration" x-text="dur(current.d.duration)"></span>
+                <span class="px-2 py-0.5 rounded bg-neutral-800 text-neutral-300" x-text="current.type==='movie' ? 'Movie' : 'Series'"></span>
+              </div>
+              <h1 class="text-xl sm:text-3xl font-bold leading-tight" dir="auto" x-text="current.title"></h1>
+              <p class="text-sm text-neutral-400 mt-1" dir="auto" x-text="current.d.name && strip(current.d.name) !== current.title ? strip(current.d.name) : ''"></p>
+              <div class="flex flex-wrap gap-1.5 mt-1.5">
+                <template x-for="g in titleGenres(current)" :key="g">
+                  <a :href="`#genre/${current.type}/${encodeURIComponent(g)}`" class="text-xs px-2 py-0.5 rounded-full border border-neutral-700 text-neutral-300 hover:border-accent hover:text-accent" x-text="g"></a>
+                </template>
+              </div>
+            </div>
+          </div>
+
+          <div class="px-4 mt-5">
+            <p class="text-neutral-300 text-sm sm:text-base max-w-3xl" dir="auto" x-text="current.d.plot || current.plot || 'No plot from the provider for this title.'"></p>
+
+            <!-- Actions -->
+            <div class="mt-5 flex flex-col sm:flex-row gap-2">
+              <button x-show="current.type==='movie'" @click="download(current, {scope: 'movie'})"
+                      class="flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-accent text-neutral-950 font-semibold active:scale-[.98]">
+                <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
+                <span x-text="jf.state==='done' && jf.result==='found' ? 'Download again' : 'Download'"></span>
+              </button>
+              <button x-show="current.type==='movie'" @click="checkJellyfin()" :disabled="jf.state==='checking'"
+                      class="flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-neutral-800 hover:bg-neutral-700 font-medium">
+                <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 5h16v11H4z"/><path d="M8 20h8M12 16v4"/><path d="M9 10.5l2 2 4-4"/></svg>
+                <span x-text="jf.state==='checking' ? 'Checking…' : 'Check Jellyfin'"></span>
+              </button>
+              <a x-show="current.d.trailer" :href="'https://www.youtube.com/watch?v=' + current.d.trailer" target="_blank" rel="noopener"
+                 class="flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-neutral-800 hover:bg-neutral-700 font-medium">
+                <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg> Trailer
+              </a>
+            </div>
+          </div>
+
+          <div class="px-4" x-show="current.type==='movie' && jf.state==='done'">
+            <p class="mt-3 inline-flex items-center gap-2 text-sm rounded-lg px-3 py-2"
+               :class="jf.result==='found' ? 'bg-emerald-500/10 text-emerald-300' : 'bg-amber-500/10 text-amber-300'"
+               x-text="{found: '✓ Already in Jellyfin', missing: 'Not in Jellyfin yet', error: '⚠ Jellyfin is unreachable'}[jf.result]"></p>
+          </div>
+
+          <!-- Cast & crew -->
+          <div class="mt-8" x-show="castList(current).length || current.d.director">
+            <div class="px-4 flex items-baseline gap-3 mb-3">
+              <h2 class="text-lg font-semibold">Cast</h2>
+              <span class="text-xs text-neutral-500" x-show="current.d.director" dir="auto">Director: <a class="text-neutral-300 underline decoration-neutral-600 hover:text-accent" :href="personHref(current.d.director)" x-text="current.d.director"></a></span>
+            </div>
+            <div class="flex gap-4 overflow-x-auto no-scrollbar px-4 pb-2">
+              <template x-for="(name, i) in castList(current)" :key="name + i">
+                <a :href="personHref(name)" class="shrink-0 w-20 text-center group">
+                  <div class="w-16 h-16 mx-auto rounded-full grid place-items-center text-lg font-semibold text-neutral-950 group-hover:ring-2 ring-accent"
+                       :style="`background:${avatarColor(name)}`" x-text="initials(name)"></div>
+                  <p class="mt-1.5 text-xs leading-tight line-clamp-2 group-hover:text-accent" dir="auto" x-text="name"></p>
+                </a>
+              </template>
+            </div>
+            <p class="px-4 text-[11px] text-neutral-600 mt-1">Names come from the IPTV provider. With <code>TMDB_API_KEY</code> set, photos and character names come from TMDB.</p>
+          </div>
+
+          <!-- Seasons + episodes: tick what you want, one Download button at the bottom -->
+          <div class="px-4 mt-8 space-y-3" x-show="current.type==='series'">
+            <div class="flex items-center gap-3">
+              <label class="flex items-center gap-2.5 cursor-pointer">
+                <input type="checkbox" class="w-5 h-5 accent-[#f5b301]" :checked="state(allEps()) === 'all'" x-effect="$el.indeterminate = state(allEps()) === 'some'"
+                       @change="setMany(allEps(), $event.target.checked)">
+                <h2 class="text-lg font-semibold">Seasons</h2>
+              </label>
+              <span class="text-xs text-neutral-500" x-text="`${seasons(current).length} · ${episodeCount(current)} episodes`"></span>
+              <button @click="checkJellyfin()" :disabled="jf.state==='checking'"
+                      class="ml-auto flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-medium">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 5h16v11H4z"/><path d="M8 20h8M12 16v4"/><path d="M9 10.5l2 2 4-4"/></svg>
+                <span x-text="jf.state==='checking' ? 'Checking…' : 'Check Jellyfin'"></span>
+              </button>
+            </div>
+            <p x-show="jf.state==='done'" class="text-sm rounded-lg px-3 py-2"
+               :class="jf.result==='found' ? 'bg-emerald-500/10 text-emerald-300' : 'bg-amber-500/10 text-amber-300'"
+               x-text="jf.result==='found' ? `Jellyfin has ${libCount()} of ${episodeCount(current)}. The ${episodeCount(current) - libCount()} missing are selected.`
+                      : jf.result==='missing' ? 'Not found in Jellyfin. Nothing was selected.' : 'Jellyfin is unreachable. Nothing was selected.'"></p>
+            <p x-show="anchor" class="text-sm rounded-lg px-3 py-2 bg-accent-soft text-accent">Tap another episode to select the range. <button class="underline" @click="anchor=null">Cancel</button></p>
+            <!-- mockup only -->
+            <div class="flex gap-1.5 text-[11px] text-neutral-500 items-center">
+              <span>Mockup Jellyfin answer:</span>
+              <template x-for="r in ['found','found (other naming)','missing','error']" :key="r">
+                <button @click="jfResult=r" class="px-2 py-0.5 rounded border" :class="jfResult===r ? 'border-accent text-accent' : 'border-neutral-700'" x-text="r"></button>
+              </template>
+            </div>
+            <template x-for="season in seasons(current)" :key="season.n">
+              <div class="rounded-xl border border-neutral-800 bg-neutral-900 overflow-hidden" x-data="{open: season.n === seasons(current)[0].n}" x-init="$watch('jfRun', () => open = state(season.episodes) !== 'none')">
+                <div class="flex items-center gap-3 p-3">
+                  <input type="checkbox" class="w-5 h-5 accent-[#f5b301] shrink-0" :aria-label="'Select season ' + season.n"
+                         :checked="state(season.episodes) === 'all'" x-effect="$el.indeterminate = state(season.episodes) === 'some'"
+                         @change="setMany(season.episodes, $event.target.checked)">
+                  <button @click="open=!open" class="flex-1 flex items-center gap-2 text-left min-w-0">
+                    <span class="font-semibold" x-text="'Season ' + season.n"></span>
+                    <span class="text-sm text-neutral-500 truncate" x-text="seasonNote(season)"></span>
+                    <span x-show="jf.result==='found' && season.episodes.every(e => lib[e.id])" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400">✓ In library</span>
+                    <svg class="w-4 h-4 ml-auto shrink-0 transition text-neutral-500" :class="open && 'rotate-90'" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+                  </button>
+                </div>
+                <ul x-show="open" x-collapse class="divide-y divide-neutral-800 border-t border-neutral-800 max-h-[28rem] overflow-y-auto">
+                  <template x-for="ep in season.episodes" :key="ep.id">
+                    <li class="flex items-center gap-3 px-3 py-2.5 cursor-pointer select-none"
+                        :class="[sel[ep.id] && 'bg-accent/5', anchor===ep.id && 'ring-1 ring-inset ring-accent', lib[ep.id] && !sel[ep.id] && 'text-neutral-500']"
+                        @click="tapEpisode(ep, $event)" @pointerdown="pressStart(ep)" @pointerup="pressEnd()" @pointerleave="pressEnd()" @contextmenu.prevent>
+                      <input type="checkbox" class="w-5 h-5 accent-[#f5b301] shrink-0 pointer-events-none" :checked="!!sel[ep.id]" tabindex="-1">
+                      <span class="text-xs font-mono text-neutral-500 w-14 shrink-0" x-text="code(season.n, ep.n)"></span>
+                      <span class="flex-1 min-w-0 truncate text-sm" dir="auto" x-text="epTitle(ep)"></span>
+                      <span x-show="lib[ep.id]" class="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400">In library</span>
+                      <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-neutral-800 text-neutral-300" x-show="res(ep.height) && !lib[ep.id]" x-text="res(ep.height)"></span>
+                      <span class="text-xs text-neutral-500 hidden sm:inline w-14 text-right" x-text="dur(ep.duration)"></span>
+                    </li>
+                  </template>
+                </ul>
+              </div>
+            </template>
+            <div class="h-20"></div>
+          </div>
+          </div>
+
+          <!-- One Download button for the series, always at the bottom -->
+          <div x-show="current.type==='series'" class="fixed inset-x-0 bottom-0 z-30 bg-neutral-950/95 backdrop-blur border-t border-neutral-800 pb-[env(safe-area-inset-bottom)]">
+            <div class="max-w-6xl mx-auto px-4 py-3 flex items-center gap-3">
+              <div class="min-w-0 flex-1">
+                <p class="text-sm font-semibold" x-text="selCount() ? `${selCount()} ${selCount()===1 ? 'episode' : 'episodes'} selected` : 'Select episodes to download'"></p>
+                <p class="text-xs text-neutral-500 truncate" x-text="selCount() ? selSummary() : 'Tick seasons or episodes, or use Check Jellyfin'"></p>
+              </div>
+              <button x-show="selCount()" @click="sel = {}; anchor = null" class="text-sm text-neutral-400 px-2">Clear</button>
+              <button @click="download(current, {scope: 'selection', ids: selIds()})" :disabled="!selCount()"
+                      class="flex items-center gap-2 px-5 py-3 rounded-xl bg-accent text-neutral-950 font-semibold active:scale-[.98] disabled:bg-neutral-800 disabled:text-neutral-500">
+                <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
+                Download
+              </button>
+            </div>
+          </div>
+        </div>
+      </template>
+    </section>
+  </main>
+
+  <!-- ============ OPTIONS SHEET: catalogue copies of one work ============ -->
+  <div x-show="options" x-transition.opacity class="fixed inset-0 z-40 bg-black/60" @click="options = null"></div>
+  <div x-show="options" x-transition:enter="transition duration-200" x-transition:enter-start="translate-y-full sm:translate-y-4 sm:opacity-0"
+       class="fixed z-40 inset-x-0 bottom-0 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:bottom-6 sm:w-[32rem] bg-neutral-900 border border-neutral-800 rounded-t-2xl sm:rounded-2xl shadow-2xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] max-h-[85vh] overflow-y-auto">
+    <template x-if="options">
+      <div>
+        <div class="w-10 h-1 rounded bg-neutral-700 mx-auto mb-3 sm:hidden"></div>
+        <div class="flex items-start gap-3">
+          <img :src="options.poster" x-show="options.poster" class="w-12 aspect-[2/3] rounded object-cover bg-neutral-800">
+          <div class="min-w-0 flex-1">
+            <p class="font-semibold" x-text="options.title + (options.year ? ` (${options.year})` : '')"></p>
+            <p class="text-xs text-neutral-500" x-text="`${options.copies.length} ${options.copies.length === 1 ? 'copy' : 'copies'} in your catalogue · pick one`"></p>
+          </div>
+          <button @click="options = null" class="text-neutral-500 hover:text-neutral-200 p-1">✕</button>
+        </div>
+        <ul class="mt-4 space-y-2">
+          <template x-for="c in options.copies" :key="c.id">
+            <li class="rounded-xl border border-neutral-800 bg-neutral-950 p-3">
+              <div class="flex flex-wrap items-center gap-1.5 mb-1.5">
+                <template x-for="b in copyBadges(c)" :key="b">
+                  <span class="text-[11px] font-semibold px-1.5 py-0.5 rounded" :class="b === '4K' ? 'bg-accent text-neutral-950' : 'bg-neutral-800 text-neutral-200'" x-text="b"></span>
+                </template>
+              </div>
+              <p class="text-sm truncate" dir="auto" x-text="c.title"></p>
+              <p class="text-[11px] text-neutral-500 truncate" dir="auto" x-text="c.categories.join(' · ')"></p>
+              <div class="flex gap-2 mt-2.5">
+                <a :href="`#${options.type}/${c.id}`" @click="options = null" class="flex-1 text-center text-sm py-2 rounded-lg bg-neutral-800 hover:bg-neutral-700">Open</a>
+                <button @click="const w = options; options = null; download(get(w.type, c.id), {scope: w.type})"
+                        class="flex-1 flex items-center justify-center gap-1.5 text-sm py-2 rounded-lg bg-accent text-neutral-950 font-semibold">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg> Download
+                </button>
+              </div>
+            </li>
+          </template>
+        </ul>
+      </div>
+    </template>
+  </div>
+
+  <!-- ============ DOWNLOAD SHEET: check name -> send -> result ============ -->
+  <div x-show="sheet" x-transition.opacity class="fixed inset-0 z-40 bg-black/60" @click="if (sheet.state !== 'sending') sheet=null"></div>
+  <div x-show="sheet" x-transition:enter="transition duration-200" x-transition:enter-start="translate-y-full sm:translate-y-4 sm:opacity-0"
+       class="fixed z-50 inset-x-0 bottom-0 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:bottom-6 sm:w-[30rem] bg-neutral-900 border border-neutral-800 rounded-t-2xl sm:rounded-2xl shadow-2xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] max-h-[90vh] overflow-y-auto">
+    <template x-if="sheet">
+      <div>
+        <div class="w-10 h-1 rounded bg-neutral-700 mx-auto mb-3 sm:hidden"></div>
+
+        <!-- Header -->
+        <div class="flex items-start gap-3">
+          <div class="w-9 h-9 rounded-full grid place-items-center shrink-0"
+               :class="{confirm: 'bg-accent-soft text-accent', sending: 'bg-neutral-800', sent: 'bg-emerald-500/15 text-emerald-400'}[sheet.state]">
+            <svg x-show="sheet.state==='confirm'" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
+            <svg x-show="sheet.state==='sending'" class="w-5 h-5 animate-spin text-accent" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" stroke-dasharray="40 20"/></svg>
+            <svg x-show="sheet.state==='sent'" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>
+          </div>
+          <div class="min-w-0 flex-1">
+            <p class="font-semibold" x-text="{confirm: 'Check the name before downloading', sending: 'Sending…', sent: `Sent to ${sheet.downloader}`}[sheet.state]"></p>
+            <p class="text-sm text-neutral-300 truncate text-left" dir="auto" x-text="sheet.item.title"></p>
+            <p class="text-xs text-neutral-500" x-text="summaryFor(sheet.opts, files(sheet).length)"></p>
+          </div>
+          <button @click="sheet=null" x-show="sheet.state !== 'sending'" class="text-neutral-500 hover:text-neutral-200 p-1">✕</button>
+        </div>
+
+        <!-- Step 1: name check -->
+        <div x-show="sheet.state==='confirm'" class="mt-4 space-y-4">
+          <label class="block">
+            <span class="text-xs text-neutral-400">Folder and file name (Jellyfin uses this to match the title)</span>
+            <input x-model="sheet.folder" x-ref="folder" dir="auto" spellcheck="false"
+                   class="mt-1 w-full bg-neutral-950 border rounded-lg px-3 py-2.5 text-base focus:ring-0"
+                   :class="hasArabic(sheet.folder) || !sheet.folder.trim() ? 'border-red-500/70 focus:border-red-400' : 'border-neutral-700 focus:border-accent'">
+          </label>
+
+          <!-- Arabic guard -->
+          <div x-show="hasArabic(sheet.folder)" class="flex gap-2 text-sm rounded-lg bg-red-500/10 border border-red-500/30 text-red-300 p-3">
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/></svg>
+            <span>The name has Arabic letters. Type an English name or pick one below.</span>
+          </div>
+
+          <!-- Name suggestions -->
+          <div x-show="suggestions(sheet.item).length">
+            <span class="text-xs text-neutral-400">Suggestions</span>
+            <div class="mt-1 flex flex-wrap gap-1.5">
+              <template x-for="sg in suggestions(sheet.item)" :key="sg.label + sg.name">
+                <button @click="sheet.folder = sg.name" :disabled="!sg.name"
+                        class="text-left px-3 py-1.5 rounded-lg text-xs border disabled:opacity-50 disabled:cursor-not-allowed"
+                        :class="sheet.folder === sg.name ? 'border-accent text-accent' : 'border-neutral-700 text-neutral-300 hover:border-neutral-500'">
+                  <span class="block text-[10px] uppercase tracking-wide text-neutral-500" x-text="sg.label"></span>
+                  <bdi x-text="sg.name || sg.hint"></bdi>
+                  <span x-show="sg.name && hasArabic(sg.name)" class="text-red-400 ml-1">· Arabic</span>
+                </button>
+              </template>
+            </div>
+          </div>
+
+          <p x-show="sheet.jfHint" class="text-xs rounded-lg bg-amber-500/10 text-amber-300 px-3 py-2" x-text="sheet.jfHint"></p>
+
+          <!-- Path preview -->
+          <div>
+            <span class="text-xs text-neutral-400">Will be saved as</span>
+            <div class="mt-1 text-xs font-mono bg-neutral-950 rounded-lg p-2.5 max-h-36 overflow-y-auto" dir="ltr">
+              <p class="text-neutral-500 mb-1.5 break-all" x-html="'📁 ' + bidiPath(folderOf(files(sheet)[0]))"></p>
+              <ul class="space-y-1">
+                <template x-for="f in files(sheet).slice(0, 4)" :key="f">
+                  <li class="truncate text-neutral-300" x-html="bidiName(f.split('/').pop())"></li>
+                </template>
+                <li x-show="files(sheet).length > 4" class="text-neutral-500" x-text="`+ ${files(sheet).length - 4} more`"></li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- Downloader -->
+          <div>
+            <span class="text-xs text-neutral-400">Downloader</span>
+            <div class="mt-1 flex flex-wrap gap-1.5">
+              <template x-for="d in downloaders" :key="d">
+                <button @click="sheet.downloader=d" class="px-3 py-1.5 rounded-full text-xs border"
+                        :class="sheet.downloader===d ? 'bg-accent text-neutral-950 border-accent' : 'border-neutral-700 text-neutral-300'" x-text="d"></button>
+              </template>
+            </div>
+          </div>
+
+          <button @click="confirmSend()" :disabled="!canSend(sheet)"
+                  class="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-accent text-neutral-950 font-semibold active:scale-[.98] disabled:bg-neutral-700 disabled:text-neutral-400 disabled:cursor-not-allowed">
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
+            <span x-text="canSend(sheet) ? `Send ${files(sheet).length > 1 ? files(sheet).length + ' files' : ''} to ${sheet.downloader}` : (hasArabic(sheet.folder) ? 'Use an English name to continue' : 'Enter a name')"></span>
+          </button>
+        </div>
+
+        <!-- Step 2/3: sending + result -->
+        <div x-show="sheet.state!=='confirm'" class="mt-3 text-xs font-mono bg-neutral-950 rounded-lg p-2.5 max-h-44 overflow-y-auto" dir="ltr">
+          <p class="text-neutral-500 mb-1.5 break-all" x-html="'📁 ' + bidiPath(folderOf(files(sheet)[0]))"></p>
+          <ul class="space-y-1">
+            <template x-for="f in files(sheet).slice(0, 6)" :key="f">
+              <li class="truncate text-neutral-300"><span class="text-emerald-400" x-show="sheet.state==='sent'">✓</span> <span x-html="bidiName(f.split('/').pop())"></span></li>
+            </template>
+            <li x-show="files(sheet).length > 6" class="text-neutral-500" x-text="`+ ${files(sheet).length - 6} more`"></li>
+          </ul>
+        </div>
+        <button x-show="sheet.state==='sent'" @click="sheet.state='confirm'" class="mt-3 text-sm text-accent">← Change the name or downloader and send again</button>
+      </div>
+    </template>
+  </div>
+</div>
+
+<script>
+const S = window.SAMPLE;
+const PREFIX_RE = /^([A-Z0-9]{2,4}(?:-[A-Z]{2,5})?)\s*:\s*/;
+const strip = (n) => (n || '').replace(PREFIX_RE, '').trim();
+
+// Same normalization the SQLite index will use
+function normalize(s) {
+  return s.toLowerCase()
+    .replace(PREFIX_RE, '')
+    .replace(/[ً-ٰٟـ]/g, '') // diacritics + tatweel
+    .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .normalize('NFD').replace(/[̀-ͯ]/g, ''); // é -> e
+}
+// Mirrors IptvExport::toLowerWithSpaces
+const dots = (t) => t.toLowerCase().replaceAll(' ', '.');
+const pad = (n) => String(n).padStart(2, '0');
+
+// Index sample items once
+const ITEMS = { movie: {}, series: {} };
+for (const type of ['movie', 'series']) for (const raw of S.items[type]) {
+  const m = raw.name.match(PREFIX_RE);
+  ITEMS[type][raw.id] = { ...raw, type, prefix: m ? m[1] : '', title: strip(raw.name), _n: normalize(raw.name) };
+}
+
+// Make every catalogue copy from the person data openable/downloadable in the mockup
+for (const p of (window.PEOPLE || [])) for (const w of p.works) for (const c of w.copies) {
+  ITEMS[w.type][c.id] ??= { id: c.id, name: c.name, title: c.title, prefix: c.prefix, poster: c.poster, tmdb: String(w.tmdb), ext: c.ext, type: w.type, _n: normalize(c.name) };
+}
+// Provider genre names (TMDB, in several languages) -> English
+const GENRE_MAP = Object.fromEntries(Object.entries({
+  'Drama': ['drame', 'dram', 'dramma', 'драма', 'דרמה', 'drama'],
+  'Comedy': ['comédie', 'komödie', 'komedi', 'комедия', 'commedia', 'comedia'],
+  'Crime': ['krimi', 'suç', 'crimine', 'криминал'],
+  'Mystery': ['mystère', 'gizem', 'mistero'],
+  'Documentary': ['documentaire', 'belgesel', 'dokumentarfilm', 'documentario'],
+  'Family': ['familial', 'aile', 'famiglia', 'familie'],
+  'Sci-Fi & Fantasy': ['science-fiction & fantastique', 'bilim kurgu & fantazi', 'sci-fi & fantasy'],
+  'Action & Adventure': ['aksiyon & macera', 'action & adventure'],
+  'Animation': ['animazione', 'animasyon', 'animation'],
+  'Kids': ['enfants', 'çocuklar'],
+  'War & Politics': ['guerre & politique', 'savaş & politik'],
+}).flatMap(([en, alts]) => alts.map(a => [a, en])));
+
+function app() {
+  return {
+    S, route: { screen: 'home' }, query: '', tab: 'movie', catFilter: '', catShown: 10,
+    sel: {}, lib: {}, jf: { state: 'idle' }, jfRun: 0, PEOPLE: window.PEOPLE || [], workFilter: 'all', bioOpen: false, options: null, jfResult: 'found', anchor: null, pressTimer: null, longPressed: false,
+    sheet: null, refreshing: false, refreshDone: false, refreshStep: 0, updatedAt: 'today 21:02',
+    downloaders: ['Gopeed', 'Aria2', 'JDownloader', 'Guzzle', 'CurlFileDownloader', 'Test'],
+
+    init() {
+      window.__app = this;
+      this.$watch('query', () => { const o = this.tab === 'movie' ? 'series' : 'movie'; if (!this.results(this.tab).length && this.results(o).length) this.tab = o; });
+      window.addEventListener('hashchange', () => this.parse());
+      this.parse();
+    },
+
+    // ---- Hash routing (so the phone's back button works) ----
+    // #categories/movie  #category/series/36  #movie/ID  #series/ID[/download]  #search/QUERY
+    nav(hash, replace = false) {
+      if (replace && location.hash.startsWith('#search/')) history.replaceState(null, '', '#' + hash), this.parse();
+      else location.hash = hash;
+    },
+    parse() {
+      const [kind, a, b] = decodeURIComponent(location.hash.slice(1)).split('/');
+      const prev = this.route;
+      if (kind === 'categories') this.route = { screen: 'categories', type: a };
+      else if (kind === 'category') this.route = { screen: 'category', type: a, cat: b };
+      else if (kind === 'movie' || kind === 'series') this.route = { screen: 'detail', type: kind, id: a };
+      else if (kind === 'genre') this.route = { screen: 'genre', type: a, genre: b };
+      else if (kind === 'person') { this.route = { screen: 'person', pid: +a }; this.workFilter = 'all'; this.bioOpen = false; }
+      else if (kind === 'people') this.route = { screen: 'people', name: a };
+      else if (kind === 'search') { this.route = { screen: 'search' }; if (normalize(this.query) !== normalize(a || '')) this.query = a || ''; this.$nextTick(() => { if (!this.results(this.tab).length) this.tab = this.tab === 'movie' ? 'series' : 'movie'; }); }
+      else this.route = { screen: 'home' };
+      if (this.route.screen !== 'categories' || prev.type !== this.route.type) { this.catShown = 10; this.catFilter = ''; }
+      if (this.route.screen !== 'search' && this.route.screen !== prev.screen) window.scrollTo({ top: 0 });
+      if (kind !== 'search') this.query = '';
+      if (prev.id !== this.route.id) { this.sel = {}; this.lib = {}; this.jf = { state: 'idle' }; this.anchor = null; }
+      if (b === 'download' && this.current) this.$nextTick(() => this.download(this.current, { scope: kind }));
+    },
+
+    get(type, id) { return ITEMS[type][id]; },
+    get current() {
+      if (this.route.screen !== 'detail') return null;
+      const it = this.get(this.route.type, this.route.id);
+      return it ? { ...it, d: (S.details[it.type] || {})[it.id] || {} } : null;
+    },
+    cats(type) { return (S.categories[type] || []); },
+    get filteredCats() {
+      const q = normalize(this.catFilter.trim());
+      return this.cats(this.route.type).filter(c => !q || normalize(c.name).includes(q));
+    },
+    get currentCat() { return this.cats(this.route.type).find(c => c.id == this.route.cat); },
+
+    results(type) {
+      const q = normalize(this.query.trim());
+      return q ? Object.values(ITEMS[type]).filter(i => i._n.includes(q)).sort((a, b) => b.added - a.added) : [];
+    },
+
+    // ---- Formatting helpers ----
+    fmt(n) { return Number(n).toLocaleString('en'); },
+    year(it) { return (it.d.release || '').slice(0, 4) || (it.title.match(/\((\d{4})\)/) || [])[1] || ''; },
+    dur(d) { if (!d) return ''; const [h, m] = d.split(':').map(Number); return h ? `${h}h ${m}m` : `${m} min`; },
+    res(h) { return !h ? '' : h >= 2000 ? '4K' : h >= 1000 ? '1080p' : h >= 700 ? '720p' : 'SD'; },
+    epTitle(ep) { return ep.title.replace(/^.*?\s-\s*S\d+E\d+\s*-\s*/i, '') || `Episode ${ep.n}`; },
+    castList(it) { return (it.d.cast || '').split(/\s*[,،]\s*|\s{2,}/).map(s => s.trim()).filter(Boolean).slice(0, 15); },
+    initials(n) { const p = n.split(/\s+/).filter(Boolean); return ((p[0] || '')[0] || '') + ((p[1] || '')[0] || ''); },
+    avatarColor(n) { let h = 0; for (const c of n) h = (h * 31 + c.charCodeAt(0)) % 360; return `hsl(${h} 45% 70%)`; },
+    seasons(it) { return it.d.seasons || []; },
+    episodeCount(it) { return this.seasons(it).reduce((n, x) => n + x.episodes.length, 0); },
+    code(s, e) { return `S${pad(s)}E${pad(e)}`; },
+    // Default folder title = provider's info.name (often English, e.g. "Gunshot (2018)"), like the console
+    folderTitle(it) {
+      const d = (S.details[it.type] || {})[it.id];
+      const names = [strip(d && d.name), it.title].filter(Boolean);
+      return names.find(n => !/\p{Script=Arabic}/u.test(n)) || names[0] || '';
+    },
+
+    // Poster card (rendered via x-html so every row and grid shares one template)
+    cardHtml(item) {
+      const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      const label = item.type === 'movie' ? 'Download movie' : 'Download full series';
+      const rating = +item.rating > 0 ? `<span class="absolute top-1.5 right-1.5 text-[11px] font-semibold px-1.5 py-0.5 rounded bg-black/70 text-accent">★ ${(+item.rating).toFixed(1)}</span>` : '';
+      const badge = item.prefix ? `<span class="absolute top-1.5 left-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-black/70 text-neutral-200">${esc(item.prefix)}</span>` : '';
+      return `
+        <div class="group">
+          <a href="#${item.type}/${item.id}" class="block relative aspect-[2/3] rounded-xl overflow-hidden bg-neutral-800 ring-1 ring-white/5">
+            <div class="absolute inset-0 grid place-items-center p-2 text-center text-neutral-500 text-xs" dir="auto">${esc(item.title)}</div>
+            ${item.poster ? `<img src="${esc(item.poster)}" loading="lazy" alt="" class="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition" onerror="this.remove()">` : ''}
+            ${badge}${rating}
+            <button onclick="event.preventDefault(); event.stopPropagation(); __app.download(__app.get('${item.type}', ${item.id}), {scope: '${item.type}'})"
+                    aria-label="${label}" title="${label}"
+                    class="absolute bottom-1.5 right-1.5 z-10 flex items-center gap-1 rounded-full bg-accent text-neutral-950 shadow-lg active:scale-95
+                           ${item.type === 'movie' ? 'w-9 h-9 justify-center' : 'h-9 pl-2 pr-2.5 text-[11px] font-bold'}">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
+              ${item.type === 'series' ? 'All' : ''}
+            </button>
+          </a>
+          <p class="mt-1.5 text-sm leading-snug line-clamp-2" dir="auto">${esc(item.title)}</p>
+        </div>`;
+    },
+
+    // ---- Download flow: one tap -> Gopeed, then optional re-send ----
+    buildFiles(item, opts, folder) {
+      const t = dots(folder);
+      const d = (S.details[item.type] || {})[item.id] || {};
+      if (item.type === 'movie') return [`movies/${t}.[tmdbid-${item.tmdb || 0}]/${t}.${d.ext || item.ext || 'mkv'}`];
+      const seasons = d.seasons || [{ n: 1, episodes: [{ id: 'x', n: 1, ext: 'mkv' }] }]; // real app fetches get_series_info first
+      const files = [];
+      for (const s of seasons) {
+        if (!['series', 'selection'].includes(opts.scope) && s.n !== opts.season) continue;
+        for (const e of s.episodes) {
+          if (opts.scope === 'episode' && e.id !== opts.ep.id) continue;
+          if (opts.scope === 'selection' && !opts.ids.includes(String(e.id))) continue;
+          files.push(`series/${t}.[tmdbid-${item.tmdb || 0}]/${t}.s${pad(s.n)}/${t}.S${pad(s.n)}E${pad(e.n)}.${e.ext || 'mkv'}`);
+        }
+      }
+      return files;
+    },
+    summaryFor(opts, n) {
+      if (opts.scope === 'movie') return 'Movie';
+      if (opts.scope === 'series') return `Full series · ${n} episodes`;
+      if (opts.scope === 'season') return `Season ${opts.season} · ${n} episodes`;
+      if (opts.scope === 'selection') return `${n} selected ${n === 1 ? 'episode' : 'episodes'} · ${this.selSummary()}`;
+      return `Episode ${this.code(opts.season, opts.ep.n)}`;
+    },
+    // One tap opens the name check; nothing is sent until "Send" is pressed.
+    download(item, opts) {
+      const f = this.route.screen === 'detail' && item === this.current || (this.current && item.id === this.current.id) ? this.jf.folder : null;
+      const jf = f && f.exact && !this.hasArabic(f.title) ? f.title : null;
+      this.sheet = { item, opts, folder: jf || this.folderTitle(item), downloader: 'Gopeed', state: 'confirm', jfFolder: jf,
+        jfHint: f && !f.exact ? `Jellyfin's folder is "${f.path.split('/').pop()}", which this app's naming can't reproduce. Files will go to a new folder.` : '' };
+    },
+
+    // ---- Series selection ----
+    allEps() { return this.seasons(this.current).flatMap(s => s.episodes); },
+    state(eps) { const n = eps.filter(e => this.sel[e.id]).length; return n === 0 ? 'none' : n === eps.length ? 'all' : 'some'; },
+    setMany(eps, on) { const sel = { ...this.sel }; for (const e of eps) on ? sel[e.id] = true : delete sel[e.id]; this.sel = sel; this.anchor = null; },
+    selIds() { return Object.keys(this.sel); },
+    selCount() { return this.selIds().length; },
+    seasonNote(season) {
+      const n = season.episodes.filter(e => this.sel[e.id]).length;
+      return n ? `${n} of ${season.episodes.length} selected` : `${season.episodes.length} episodes`;
+    },
+    // "S01 E07–E08, S02 all"
+    selSummary() {
+      return this.seasons(this.current).map(s => {
+        const picked = s.episodes.filter(e => this.sel[e.id]);
+        if (!picked.length) return null;
+        if (picked.length === s.episodes.length) return `S${pad(s.n)} all`;
+        const runs = []; let start = null, prev = null;
+        for (const e of s.episodes) {
+          if (this.sel[e.id]) { if (start === null) start = e.n; prev = e.n; }
+          else if (start !== null) { runs.push([start, prev]); start = null; }
+        }
+        if (start !== null) runs.push([start, prev]);
+        return `S${pad(s.n)} ` + runs.map(([a, b]) => a === b ? `E${pad(a)}` : `E${pad(a)}–E${pad(b)}`).join(', ');
+      }).filter(Boolean).join(' · ');
+    },
+    // Tap toggles; long-press (or Shift+click) sets a range start, the next tap selects everything in between.
+    pressStart(ep) { this.longPressed = false; this.pressTimer = setTimeout(() => { this.longPressed = true; this.anchor = ep.id; navigator.vibrate?.(20); }, 450); },
+    pressEnd() { clearTimeout(this.pressTimer); },
+    tapEpisode(ep, e) {
+      if (this.longPressed) { this.longPressed = false; return; }
+      const all = this.allEps();
+      if (e.shiftKey && !this.anchor && this.lastTap) this.anchor = this.lastTap;
+      if (this.anchor && this.anchor !== ep.id) {
+        const [a, b] = [all.findIndex(x => x.id === this.anchor), all.findIndex(x => x.id === ep.id)].sort((x, y) => x - y);
+        this.setMany(all.slice(a, b + 1), true);
+        return;
+      }
+      if (this.anchor === ep.id) { this.anchor = null; return; }
+      const sel = { ...this.sel }; sel[ep.id] ? delete sel[ep.id] : sel[ep.id] = true; this.sel = sel;
+      this.lastTap = ep.id;
+    },
+    // Simulated Jellyfin: an airing show where all but the last 2 episodes are already downloaded.
+    checkJellyfin() {
+      this.jf = { state: 'checking' };
+      setTimeout(() => {
+        const result = this.jfResult.startsWith('found') ? 'found' : this.jfResult, lib = {}, sel = {};
+        if (this.current.type === 'series') {
+          const all = this.allEps();
+          if (result === 'found') all.forEach((e, i) => i < all.length - 2 ? lib[e.id] = true : sel[e.id] = true);
+          this.lib = lib; if (result === 'found') this.sel = sel;
+        }
+        // The folder Jellyfin already uses: ours ("the.ark.(2023).[tmdbid-1]") can be reused exactly; others can't.
+        const t = this.folderTitle(this.current);
+        const folder = result !== 'found' ? null
+          : this.jfResult === 'found' ? { title: dots(t), exact: true }
+          : { title: t.replace(/\s*\(US\)/, ''), exact: false, path: `/media/${this.current.type === 'movie' ? 'movies' : 'shows'}/${t.replace(/\s*\(US\)/, '')} [tmdbid-${this.current.tmdb}]` };
+        this.jf = { state: 'done', result, folder }; this.jfRun++;
+      }, 600);
+    },
+    libCount() { return Object.keys(this.lib).length; },
+        files(s) { return this.buildFiles(s.item, s.opts, s.folder.trim()); },
+    hasArabic(t) { return /\p{Script=Arabic}/u.test(t || ''); },
+    canSend(s) { return s.folder.trim().length >= 2 && !this.hasArabic(s.folder); },
+    confirmSend() {
+      if (!this.canSend(this.sheet)) return;
+      this.sheet.state = 'sending';
+      setTimeout(() => { if (this.sheet) this.sheet.state = 'sent'; }, 700);
+    },
+    // Candidate names: provider info.name, catalogue title, and (later) TMDB's English title
+    suggestions(item) {
+      const d = (S.details[item.type] || {})[item.id] || {};
+      const list = [];
+      const add = (label, name, hint) => { if (name ? !list.some(x => x.name === name) : true) list.push({ label, name, hint }); };
+      if (this.sheet && this.sheet.item === item && this.sheet.jfFolder) add('Jellyfin folder', this.sheet.jfFolder);
+      if (d.name) add('Provider name', strip(d.name));
+      add('Catalogue name', item.title);
+      if (item.tmdb && item.tmdb !== '0') add('TMDB English title', '', `needs TMDB_API_KEY (id ${item.tmdb})`);
+      return list;
+    },
+    folderOf(p) { return (p || '').split('/').slice(0, -1).join('/') + '/'; },
+    // Wrap each path part in <bdi> so Arabic names don't reorder the whole path
+    bidiName(seg) { return seg.split('.').map(x => `<bdi>${x.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))}</bdi>`).join('.'); },
+    bidiPath(p) { return (p || '').split('/').map(seg => this.bidiName(seg)).join('<span class="text-neutral-600">/</span>'); },
+
+    // ---- Genres ----
+    genreName(raw) { return GENRE_MAP[raw.toLowerCase()] || raw; },
+    splitGenres(text) { return (text || '').split(/\s*[\/,|،]\s*/).map(x => x.trim()).filter(Boolean).map(g => this.genreName(g)); },
+    // Mockup only: sample movies have no genre, so give each a stable pseudo-random TMDB genre
+    movieGenres(it) { const G = (window.GENRES || {}).movie || []; const n = +it.tmdb || +it.id; return G.length ? [G[n % G.length], G[(n >> 3) % G.length]].filter((g, i, a) => a.indexOf(g) === i) : []; },
+    titleGenres(it) { return it.type === 'movie' ? this.movieGenres(it) : this.splitGenres((it.d && it.d.genre) || it.genre); },
+    genres(type) {
+      const counts = {};
+      if (type === 'series') for (const [raw, n] of Object.entries((window.GENRES || {}).seriesRaw || {})) { const g = this.genreName(raw); counts[g] = (counts[g] || 0) + n; }
+      else for (const it of Object.values(ITEMS.movie)) for (const g of this.movieGenres(it)) counts[g] = (counts[g] || 0) + 35;
+      return Object.entries(counts).filter(([, n]) => n >= 5).sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count }));
+    },
+    genreItems() {
+      const { type, genre } = this.route;
+      return Object.values(ITEMS[type] || {}).filter(it => this.titleGenres(it).includes(genre)).sort((a, b) => (b.added || 0) - (a.added || 0));
+    },
+    short(n) { return n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(n); },
+
+    // ---- People ----
+    get person() { return this.route.screen === 'person' ? this.PEOPLE.find(p => p.id === this.route.pid) : null; },
+    personWorks() { return this.person ? this.person.works : []; },
+    personSections() {
+      const shown = this.personWorks().filter(w => this.workFilter === 'all' || w.copies.length);
+      const acted = shown.filter(w => w.roles.some(r => r !== 'Director'));
+      const sections = [
+        { label: 'Movies', works: acted.filter(w => w.type === 'movie') },
+        { label: 'Series', works: acted.filter(w => w.type === 'series') },
+        { label: 'Directed', works: shown.filter(w => w.roles.includes('Director')) },
+      ];
+      // Directors: their own work first
+      return this.person.department === 'Directing' ? [sections[2], sections[0], sections[1]] : sections;
+    },
+    // Real app links by TMDB person id; the mockup only has two people, others use the name fallback.
+    personHref(name) { const p = this.PEOPLE.find(p => p.name.toLowerCase() === (name || '').toLowerCase()); return p ? `#person/${p.id}` : `#people/${encodeURIComponent(name)}`; },
+    peopleItems() {
+      const q = normalize(this.route.name || '');
+      return Object.values(ITEMS.series).filter(it => { const d = S.details.series[it.id] || {}; return normalize(`${d.cast || ''} ${d.director || ''}`).includes(q); });
+    },
+    // Badges for one catalogue copy: provider prefix (AR-SUB, 4K-AR, FR…), 4K, file type
+    copyBadges(c) {
+      const b = [];
+      if (c.prefix) b.push(c.prefix);
+      if (/4K|UHD/i.test(c.prefix + ' ' + c.categories.join(' ') + ' ' + c.name) && !b.includes('4K')) b.push('4K');
+      if (/HDR/i.test(c.name + ' ' + c.categories.join(' '))) b.push('HDR');
+      if (c.ext) b.push(c.ext.toUpperCase());
+      return b;
+    },
+
+    refresh() {
+      this.refreshing = true; this.refreshDone = false; this.refreshStep = 0;
+      const tick = () => { this.refreshStep++; if (this.refreshStep < 3) setTimeout(tick, 1200); else { this.refreshing = false; this.refreshDone = true; this.updatedAt = 'just now'; setTimeout(() => this.refreshDone = false, 3000); } };
+      setTimeout(tick, 1200);
+    },
+  };
+}
+</script>
+</body>
+</html>
