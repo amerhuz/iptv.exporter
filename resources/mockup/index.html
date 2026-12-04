@@ -86,7 +86,7 @@ if (new URLSearchParams(location.search).has('frame')) {
            :class="route.screen === 'downloads' ? 'bg-neutral-700 ring-1 ring-[#5dc76c]/60' : 'bg-neutral-800 hover:bg-neutral-700'">
           <img src="gopeed.svg" alt="" class="w-4 h-4">
           <span class="hidden lg:inline">Downloads</span>
-          <span x-show="dlDownloading()" x-text="dlDownloading()"
+          <span x-show="dlCount('progress')" x-text="dlCount('progress')"
                 class="absolute -top-1.5 -right-1.5 min-w-[1.15rem] h-[1.15rem] px-1 rounded-full bg-[#5dc76c] text-neutral-950 text-[10px] font-bold grid place-items-center"></span>
         </a>
         <button @click="refresh()" :disabled="refreshing" title="Refresh catalogue"
@@ -1066,7 +1066,6 @@ function app() {
 
     // ---- Gopeed downloads ----
     dlBucket(t) { return t.status === 'done' ? 'done' : t.status === 'error' ? 'failed' : 'progress'; },
-    dlDownloading() { return this.dlMode === 'ok' ? this.dlTasks.filter(t => t.status === 'running').length : 0; },
     dlCount(tab) { return this.dlMode === 'ok' ? this.dlTasks.filter(t => this.dlBucket(t) === tab).length : 0; },
     // Series episodes grouped under the show folder; each movie is its own group
     dlGroups(tab) {

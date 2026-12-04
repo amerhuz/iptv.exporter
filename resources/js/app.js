@@ -534,19 +534,20 @@ Alpine.data('downloadsPage', (dataUrl) => ({
     },
 }));
 
-// Header button badge: number of files downloading right now. The downloads page pushes fresh counts;
+// Header button badge: files not finished yet (downloading, queued or paused; Gopeed runs one at a time,
+// so "downloading" alone would nearly always be 1). The downloads page pushes fresh counts;
 // elsewhere it checks every 30 s while the tab is visible.
 Alpine.data('gopeedBadge', (dataUrl) => ({
-    downloading: 0,
+    active: 0,
     init() {
-        window.addEventListener('gopeed-counts', (e) => (this.downloading = e.detail.downloading));
+        window.addEventListener('gopeed-counts', (e) => (this.active = e.detail.active));
         if (location.pathname === new URL(dataUrl, location.href).pathname.replace(/\/data$/, '')) return; // the page polls
         const tick = async () => {
             if (!document.hidden) {
                 try {
-                    this.downloading = (await request(dataUrl)).counts.downloading;
+                    this.active = (await request(dataUrl)).counts.active;
                 } catch (e) {
-                    this.downloading = 0;
+                    this.active = 0;
                 }
             }
             setTimeout(tick, 30000);

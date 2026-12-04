@@ -59,12 +59,12 @@
                 <span>Install<span class="hidden md:inline"> app</span></span>
             </button>
             @if (filled(config('services.gopeed.base_url')))
-                {{-- Gopeed downloads page; the badge counts files downloading right now --}}
+                {{-- Gopeed downloads page; the badge counts unfinished files (downloading, queued, paused) --}}
                 <a href="{{ route('downloads') }}" title="Gopeed downloads" x-data="gopeedBadge(@js(route('downloads.data')))"
                    class="relative flex items-center gap-2 text-sm px-3 py-2 rounded-lg transition {{ request()->routeIs('downloads') ? 'bg-neutral-700 ring-1 ring-[#5dc76c]/60' : 'bg-neutral-800 hover:bg-neutral-700' }}">
                     <img src="/icons/gopeed.svg" alt="" class="w-4 h-4">
                     <span class="hidden lg:inline">Downloads</span>
-                    <span x-show="downloading" x-cloak x-text="downloading"
+                    <span x-show="active" x-cloak x-text="active"
                           class="absolute -top-1.5 -right-1.5 min-w-[1.15rem] h-[1.15rem] px-1 rounded-full bg-[#5dc76c] text-neutral-950 text-[10px] font-bold grid place-items-center"></span>
                 </a>
             @endif
