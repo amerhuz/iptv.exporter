@@ -282,6 +282,23 @@ class WebUiTest extends TestCase
         $this->get('/movies')->assertOk()->assertSee('/movies/genre/crime', false);
     }
 
+    public function test_movie_genres_stop_when_tmdb_keeps_failing_and_resume_later(): void
+    {
+        config(['services.tmdb.api_key' => 'k']);
+        \Illuminate\Support\Sleep::fake();
+        $down = true;
+        Http::fake(['api.themoviedb.org/3/movie/*' => function () use (&$down) {
+            return $down
+                ? Http::response(['status_message' => 'Too many requests'], 429)
+                : Http::response(['genres' => [['name' => 'Drama']]]);
+        }]);
+
+        $this->artisan('iptv:genres')->expectsOutputToContain('TMDB keeps failing (HTTP 429)')->assertFailed();
+
+        $down = false;
+        $this->artisan('iptv:genres')->expectsOutputToContain('Done: 2 movies')->assertSuccessful();
+    }
+
     public function test_person_page_lists_the_whole_filmography_with_catalogue_copies(): void
     {
         config(['services.tmdb.api_key' => 'k']);

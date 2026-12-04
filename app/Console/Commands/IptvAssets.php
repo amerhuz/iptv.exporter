@@ -75,7 +75,9 @@ class IptvAssets extends Command
             // The new index is live now; movie genres from TMDB come last and can take a while on the first run.
             if (in_array(IptvTypeEnum::MOVIE, $title_types, true)) {
                 RefreshStatus::update('running', 'Fetching movie genres from TMDB…', ++$step, $steps);
-                $this->call('iptv:genres', ['--status' => true, '--step' => $step, '--steps' => $steps]);
+                if ($this->call('iptv:genres', ['--status' => true, '--step' => $step, '--steps' => $steps]) !== self::SUCCESS) {
+                    return self::FAILURE; // iptv:genres already reported why; the new index is live
+                }
             }
             RefreshStatus::update('done', "Catalogue updated: {$summary}", $steps, $steps);
         } catch (\Throwable $e) {

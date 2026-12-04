@@ -11,6 +11,9 @@ class RefreshStatus
     /** A run that has not reported anything for this long is considered dead. */
     public const STALE_AFTER = 900;
 
+    /** The last step (TMDB genres) reports every few seconds, so silence there means it died. */
+    public const STALE_AFTER_LAST_STEP = 120;
+
     public static function path(): string
     {
         return storage_path('app/private/refresh-status.json');
@@ -23,9 +26,12 @@ class RefreshStatus
 
         $status['age'] = time() - ($status['updated_at'] ?? 0);
 
-        if (($status['state'] ?? null) === 'running' && $status['age'] > self::STALE_AFTER) {
+        $last_step = ($status['steps'] ?? 0) > 1 && ($status['step'] ?? 0) === $status['steps'];
+        if (($status['state'] ?? null) === 'running' && $status['age'] > ($last_step ? self::STALE_AFTER_LAST_STEP : self::STALE_AFTER)) {
             $status['state'] = 'failed';
-            $status['message'] = 'The refresh stopped responding.';
+            $status['message'] = $last_step
+                ? 'The catalogue is updated, but fetching movie genres stopped responding. Refresh again (or run php artisan iptv:genres) to continue where it stopped.'
+                : 'The refresh stopped responding.';
         }
 
         return $status;

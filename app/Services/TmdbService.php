@@ -43,19 +43,20 @@ class TmdbService
      * Genres for many movies at once (used by iptv:genres). Not cached here: the caller stores the results.
      *
      * @param  list<int>  $ids
-     * @return array{genres: array<int, list<string>|null>, retry: list<int>} null genres = TMDB has no such movie;
-     *                                                                        retry = rate-limited or failed
+     * @return array{genres: array<int, list<string>|null>, retry: list<int>, error: ?string} null genres = TMDB has no such movie;
+     *                                                                                        retry = rate-limited or failed, error = the first failure
      */
     public function movieGenres(array $ids): array
     {
         $responses = Http::pool(fn (Pool $pool) => array_map(
-            fn ($id) => $this->authorize($pool->as((string) $id)->timeout(15))
+            fn ($id) => $this->authorize($pool->as((string) $id)->connectTimeout(5)->timeout(15))
                 ->get(self::BASE_URL."/movie/{$id}", $this->authQuery(['language' => 'en-US'])),
             $ids,
         ));
 
         $genres = [];
         $retry = [];
+        $error = null;
         foreach ($ids as $id) {
             $response = $responses[(string) $id] ?? null;
             if ($response instanceof \Illuminate\Http\Client\Response && $response->successful()) {
@@ -64,10 +65,11 @@ class TmdbService
                 $genres[$id] = null;
             } else {
                 $retry[] = $id;
+                $error ??= $response instanceof \Illuminate\Http\Client\Response ? "HTTP {$response->status()}" : ($response instanceof \Throwable ? $response->getMessage() : 'no response');
             }
         }
 
-        return ['genres' => $genres, 'retry' => $retry];
+        return ['genres' => $genres, 'retry' => $retry, 'error' => $error];
     }
 
     public static function image(?string $path, string $size = 'w185'): ?string
