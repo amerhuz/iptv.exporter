@@ -82,16 +82,16 @@ Open the app in a browser (`http://<device-ip>:8001` in Docker, or `php artisan 
 - **Movies / Series** list every provider category as a row of posters. Filter the categories, or tap **See all** for a category's full list.
 - **Detail pages** show the plot, cast, trailer and, for series, each season with its episodes.
 - **Series pages** work by selection: tick everything (the box next to **Seasons**), whole seasons, or single episodes (tap the row). To tick a range, long-press the first episode and tap the last; on a computer, Shift+click works too. The bar at the bottom shows what is selected (`S01 E05–E09 · S02 all`) and has the one **Download** button.
-- **Download buttons** are on every poster (a series poster downloads the whole series), on movie pages, and in the series bottom bar. Each one opens a check panel first:
+- **Download buttons** are on movie pages and in the series bottom bar. Posters and the actor/director pages only open the title, so every download goes through the detail page and its Jellyfin check. Each button opens a check panel first:
   - edit the folder/file name, or pick a suggestion (provider name, TMDB English title, catalogue name);
   - see exactly which files will be created;
   - pick the downloader (`Test` is a dry run).
   
   **Names with Arabic letters are refused**, both in the panel and on the server.
-- **Check Jellyfin** (when `JELLYFIN_*` is set) asks your Jellyfin server what it already has:
+- **Jellyfin check** (when `JELLYFIN_*` is set) runs automatically when a movie or series page opens; **Check again** repeats it. It asks your Jellyfin server what it already has:
   - on a series it replaces the selection with only the **missing** episodes and marks the rest "In library", so a running series is one tap away from downloading just the new episodes;
   - on a movie it says whether the movie is already in the library;
-  - the download panel then offers the **Jellyfin folder** first and preselects it, so new episodes land in the folder Jellyfin already has. This only works when that folder uses this app's naming (`the.ark.[tmdbid-47663]`). For other folder names the panel says the files will go to a new folder.
+  - if the title is in Jellyfin, the download panel **locks** the target to Jellyfin's own folder, whatever its name (`kids/Mais (2020)/`). The top folder (`kids`, `series`, … from `DOWNLOAD_FOLDERS`) is taken from where Jellyfin has it. Seasons Jellyfin already has keep their season folder (`Season 1`, `mais.s01`, or none); new seasons get this app's naming (`mais.s02`). New files are named `mais.S01E05.mkv`. If Jellyfin's copy sits in a folder that isn't a download folder (e.g. `tv/`), the files go to the default `series/` or `movies/` with the same folder name, and the panel says so.
 
   The series or movie is matched by its TMDB id, then by the `[tmdbid-N]` folder name this app creates, then by title. Episodes still downloading, or not yet scanned by Jellyfin, show as missing; run **Scan library** in Jellyfin first. If Jellyfin can't be reached, you get a warning and nothing changes.
 - **Genres:** Movies and Series each have a row of genre chips, kept separate for each type: movie "Drama" and series "Drama" are different pages.
@@ -99,7 +99,7 @@ Open the app in a browser (`http://<device-ip>:8001` in Docker, or `php artisan 
   - Movie genres come from TMDB (`TMDB_API_KEY` required). They are fetched in the background at the end of each refresh and stored in `storage/app/private/tmdb.sqlite`. The first run takes about 30 minutes for ~34k movies; later runs only fetch new movies. If it stops (TMDB outage, container restart), the refresh shows why; press Refresh again, or run `php artisan iptv:genres` (in Docker: `docker exec -u www-data laravelapp php artisan iptv:genres`), and it continues where it stopped.
 - **Actor and director pages:** tap a cast member or the director on a detail page.
   - With TMDB, the page shows the person's whole filmography. Works in your catalogue are marked "Available · N options"; the others are dimmed.
-  - Tapping an available work lists every copy the provider has (badges such as `AR-SUBS`, `4K-AR`, `FR`, `4K`, `HDR`), each with Open and Download.
+  - Tapping an available work lists every copy the provider has (badges such as `AR-SUBS`, `4K-AR`, `FR`, `4K`, `HDR`), each with Open.
   - Names without a TMDB profile (common for Arabic series) list the series whose cast or director mentions the name.
 - **Downloads** (the Gopeed logo, top right) lists what this app sent to Gopeed, in three tabs: **Active** (downloading, queued, paused), **Completed** and **Failed**. Series episodes are grouped under their show folder. It's view-only: pause, retry and delete in Gopeed. The badge counts files that aren't finished yet: downloading, queued or paused. Tasks are recognised by the Gopeed label `app=iptv-exporter`, which this app adds to every task it creates. Downloads sent before this feature, or added in Gopeed by hand, don't appear. The button only shows when `GOPEED_BASE_URL` is set.
 - **Refresh catalogue** (top right) downloads the movie and series lists again in the background and rebuilds the search index. Progress shows under the header.

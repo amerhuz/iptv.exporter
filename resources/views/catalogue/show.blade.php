@@ -67,16 +67,16 @@
             <div class="mt-5 flex flex-col sm:flex-row gap-2">
                 @unless ($isSeries)
                     <button type="button"
-                            @click="download()"
-                            class="flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-accent text-neutral-950 font-semibold active:scale-[.98]">
+                            @click="download()" :disabled="jf.state === 'checking'"
+                            class="flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-accent text-neutral-950 font-semibold active:scale-[.98] disabled:bg-neutral-800 disabled:text-neutral-500">
                         <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
-                        <span x-text="jf.found ? 'Download again' : 'Download'">Download</span>
+                        <span x-text="jf.state === 'checking' ? 'Checking Jellyfin…' : (jf.found ? 'Download again' : 'Download')">Download</span>
                     </button>
                     @if ($jellyfin)
                         <button type="button" @click="check()" :disabled="jf.state === 'checking'"
                                 class="flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-neutral-800 hover:bg-neutral-700 font-medium">
                             <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 5h16v11H4z"/><path d="M8 20h8M12 16v4"/><path d="M9 10.5l2 2 4-4"/></svg>
-                            <span x-text="jf.state === 'checking' ? 'Checking…' : 'Check Jellyfin'">Check Jellyfin</span>
+                            <span x-text="jf.state === 'checking' ? 'Checking…' : (jf.state === 'done' ? 'Check again' : 'Check Jellyfin')">Check Jellyfin</span>
                         </button>
                     @endif
                 @endunless
@@ -138,7 +138,7 @@
                         <button type="button" @click="checkJellyfin()" :disabled="jf.state === 'checking'"
                                 class="ml-auto flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-medium">
                             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 5h16v11H4z"/><path d="M8 20h8M12 16v4"/><path d="M9 10.5l2 2 4-4"/></svg>
-                            <span x-text="jf.state === 'checking' ? 'Checking…' : 'Check Jellyfin'">Check Jellyfin</span>
+                            <span x-text="jf.state === 'checking' ? 'Checking…' : (jf.state === 'done' ? 'Check again' : 'Check Jellyfin')">Check Jellyfin</span>
                         </button>
                     @endif
                 </div>
@@ -195,10 +195,10 @@
                         <div class="max-w-5xl mx-auto px-4 py-3 flex items-center gap-3">
                             <div class="min-w-0 flex-1">
                                 <p class="text-sm font-semibold" x-text="count ? `${count} ${count === 1 ? 'episode' : 'episodes'} selected` : 'Select episodes to download'">Select episodes to download</p>
-                                <p class="text-xs text-neutral-500 truncate" x-text="count ? summary : @js($jellyfin ? 'Tick seasons or episodes, or use Check Jellyfin' : 'Tick seasons or episodes')"></p>
+                                <p class="text-xs text-neutral-500 truncate" x-text="jf.state === 'checking' ? 'Checking Jellyfin…' : (count ? summary : 'Tick seasons or episodes')"></p>
                             </div>
                             <button type="button" x-show="count" x-cloak @click="clear()" class="text-sm text-neutral-400 hover:text-neutral-200 px-2">Clear</button>
-                            <button type="button" :disabled="!count" @click="download()"
+                            <button type="button" :disabled="!count || jf.state === 'checking'" @click="download()"
                                     class="flex items-center gap-2 px-5 py-3 rounded-xl bg-accent text-neutral-950 font-semibold active:scale-[.98] disabled:bg-neutral-800 disabled:text-neutral-500">
                                 <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
                                 Download

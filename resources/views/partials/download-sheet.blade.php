@@ -31,30 +31,42 @@
 
         {{-- Step 1: name check --}}
         <form x-show="step === 'confirm'" class="mt-4 space-y-4" @submit.prevent="send()">
-            <label class="block">
-                <span class="text-xs text-neutral-400">Folder and file name (Jellyfin uses this to match the title)</span>
-                <input x-model="folder" x-ref="folder" @input="folderChanged()" dir="auto" spellcheck="false" autocomplete="off"
-                       class="mt-1 w-full bg-neutral-950 border rounded-lg px-3 py-2.5 text-base focus:outline-none"
-                       :class="validName ? 'border-neutral-700 focus:border-accent' : 'border-red-500/70 focus:border-red-400'">
-            </label>
-
-            <div x-show="!validName" class="flex gap-2 text-sm rounded-lg bg-red-500/10 border border-red-500/30 text-red-300 p-3">
-                <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/></svg>
-                <span x-text="nameProblem"></span>
+            {{-- Already in Jellyfin: the folder is Jellyfin's and can't be changed --}}
+            <div x-show="preview?.locked" class="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
+                <p class="text-xs text-emerald-300 mb-1.5">✓ Already in Jellyfin: new files go into its folder</p>
+                <p class="flex items-center gap-2 font-mono text-sm break-all" dir="ltr">
+                    <svg class="w-4 h-4 shrink-0 text-neutral-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>
+                    <span><span class="text-neutral-400" x-text="preview?.locked?.root + ' / '"></span><bdi x-text="preview?.locked?.folder"></bdi></span>
+                </p>
+                <p x-show="seasonFolders" class="mt-1 pl-6 text-xs text-neutral-500 font-mono break-all" x-text="seasonFolders"></p>
             </div>
 
-            <div x-show="preview?.suggestions?.length">
-                <span class="text-xs text-neutral-400">Suggestions</span>
-                <div class="mt-1 flex flex-wrap gap-1.5">
-                    <template x-for="s in preview?.suggestions ?? []" :key="s.label + s.name">
-                        <button type="button" @click="pick(s.name)"
-                                class="text-left px-3 py-1.5 rounded-lg text-xs border"
-                                :class="folder.trim() === s.name ? 'border-accent text-accent' : 'border-neutral-700 text-neutral-300 hover:border-neutral-500'">
-                            <span class="block text-[10px] uppercase tracking-wide text-neutral-500" x-text="s.label"></span>
-                            <bdi x-text="s.name"></bdi>
-                            <span x-show="s.arabic" class="text-red-400 ml-1">· Arabic</span>
-                        </button>
-                    </template>
+            <div x-show="!preview?.locked" class="space-y-4">
+                <label class="block">
+                    <span class="text-xs text-neutral-400">Folder and file name (Jellyfin uses this to match the title)</span>
+                    <input x-model="folder" x-ref="folder" @input="folderChanged()" dir="auto" spellcheck="false" autocomplete="off"
+                           class="mt-1 w-full bg-neutral-950 border rounded-lg px-3 py-2.5 text-base focus:outline-none"
+                           :class="validName ? 'border-neutral-700 focus:border-accent' : 'border-red-500/70 focus:border-red-400'">
+                </label>
+
+                <div x-show="!validName" class="flex gap-2 text-sm rounded-lg bg-red-500/10 border border-red-500/30 text-red-300 p-3">
+                    <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/></svg>
+                    <span x-text="nameProblem"></span>
+                </div>
+
+                <div x-show="preview?.suggestions?.length">
+                    <span class="text-xs text-neutral-400">Suggestions</span>
+                    <div class="mt-1 flex flex-wrap gap-1.5">
+                        <template x-for="s in preview?.suggestions ?? []" :key="s.label + s.name">
+                            <button type="button" @click="pick(s.name)"
+                                    class="text-left px-3 py-1.5 rounded-lg text-xs border"
+                                    :class="folder.trim() === s.name ? 'border-accent text-accent' : 'border-neutral-700 text-neutral-300 hover:border-neutral-500'">
+                                <span class="block text-[10px] uppercase tracking-wide text-neutral-500" x-text="s.label"></span>
+                                <bdi x-text="s.name"></bdi>
+                                <span x-show="s.arabic" class="text-red-400 ml-1">· Arabic</span>
+                            </button>
+                        </template>
+                    </div>
                 </div>
             </div>
             <p x-show="preview?.jellyfin_hint" class="text-xs rounded-lg bg-amber-500/10 text-amber-300 px-3 py-2" x-text="preview?.jellyfin_hint"></p>
@@ -62,17 +74,17 @@
             <div>
                 <span class="text-xs text-neutral-400">Will be saved as <span x-show="previewing" class="text-neutral-600">(updating…)</span></span>
                 <div class="mt-1 text-xs font-mono bg-neutral-950 rounded-lg p-2.5 max-h-36 overflow-y-auto" dir="ltr" :class="!validName && 'opacity-40'">
-                    <p class="text-neutral-500 mb-1.5 break-all" x-html="'📁 ' + bidiPath(folderOf(files[0]))"></p>
+                    <p class="text-neutral-500 mb-1.5 break-all" x-html="'📁 ' + bidiPath(commonFolder)"></p>
                     <ul class="space-y-1">
                         <template x-for="f in files.slice(0, 4)" :key="f">
-                            <li class="truncate text-neutral-300" x-html="bidiName(f.split('/').pop())"></li>
+                            <li class="truncate text-neutral-300" x-html="bidiPath(relName(f))"></li>
                         </template>
                         <li x-show="files.length > 4" class="text-neutral-500" x-text="`+ ${files.length - 4} more`"></li>
                     </ul>
                 </div>
             </div>
 
-            <div x-show="preview?.folders?.length">
+            <div x-show="preview?.folders?.length && !preview?.locked">
                 <span class="text-xs text-neutral-400">Save to</span>
                 <div class="mt-1 flex flex-wrap gap-1.5">
                     <template x-for="r in ['', ...(preview?.folders ?? [])]" :key="r">
@@ -103,13 +115,13 @@
         {{-- Step 2/3: sending + result --}}
         <div x-show="(step === 'sending' || step === 'sent' || (step === 'error' && result)) && files.length"
              class="mt-3 text-xs font-mono bg-neutral-950 rounded-lg p-2.5 max-h-52 overflow-y-auto" dir="ltr">
-            <p class="text-neutral-500 mb-1.5 break-all" x-html="'📁 ' + bidiPath(folderOf(files[0]))"></p>
+            <p class="text-neutral-500 mb-1.5 break-all" x-html="'📁 ' + bidiPath(commonFolder)"></p>
             <ul class="space-y-1">
                 <template x-for="(f, i) in (result?.results?.map(r => r.file) ?? files).slice(0, 8)" :key="f">
                     <li class="truncate text-neutral-300">
                         <span x-show="result?.results?.[i]?.ok === true" class="text-emerald-400">✓</span>
                         <span x-show="result?.results?.[i]?.ok === false" class="text-red-400" :title="result?.results?.[i]?.error">✗</span>
-                        <span x-html="bidiName(f.split('/').pop())"></span>
+                        <span x-html="bidiPath(relName(f))"></span>
                     </li>
                 </template>
                 <li x-show="files.length > 8" class="text-neutral-500" x-text="`+ ${files.length - 8} more`"></li>

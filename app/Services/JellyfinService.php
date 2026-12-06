@@ -54,15 +54,52 @@ class JellyfinService
     }
 
     /**
-     * Episodes Jellyfin has files for, as "season:episode" keys. Not cached, so a check right after a library scan is accurate.
+     * Episodes Jellyfin has files for, as "season:episode" keys, and the folder each season's files sit in.
+     * Not cached, so a check right after a library scan is accurate.
      *
-     * @return array<string, true>
+     * @param  string  $show_path  the series item's Path (its show folder)
+     * @return array{keys: array<string, true>, season_dirs: array<int, string>}
      */
-    public function episodes(string $series_id): array
+    public function episodes(string $series_id, string $show_path = ''): array
     {
         $response = $this->client()->get("/Shows/{$series_id}/Episodes", ['Fields' => 'Path'])->throwUnlessStatus(200);
+        $items = $response->json('Items') ?? [];
 
-        return self::episodeKeys($response->json('Items') ?? []);
+        return ['keys' => self::episodeKeys($items), 'season_dirs' => self::seasonDirs($items, $show_path)];
+    }
+
+    /**
+     * Per season, the folder its files are in, relative to the show folder: "Season 1", "mais.s01", or "" when
+     * the files sit directly in the show folder. The most common folder wins; files nested deeper are ignored.
+     *
+     * @return array<int, string>
+     */
+    public static function seasonDirs(array $items, string $show_path): array
+    {
+        $show = rtrim(str_replace('\\', '/', $show_path), '/');
+        if ($show === '') {
+            return [];
+        }
+        $counts = [];
+        foreach ($items as $item) {
+            $path = str_replace('\\', '/', (string) ($item['Path'] ?? ''));
+            if (($item['LocationType'] ?? '') === 'Virtual' || ! isset($item['ParentIndexNumber']) || ! str_starts_with($path, $show.'/')) {
+                continue;
+            }
+            $dir = dirname(substr($path, strlen($show) + 1));
+            $dir = $dir === '.' ? '' : $dir;
+            if (! str_contains($dir, '/')) {
+                $counts[(int) $item['ParentIndexNumber']][$dir] = ($counts[(int) $item['ParentIndexNumber']][$dir] ?? 0) + 1;
+            }
+        }
+        $dirs = [];
+        foreach ($counts as $season => $by_dir) {
+            arsort($by_dir);
+            $dirs[$season] = (string) array_key_first($by_dir);
+        }
+        ksort($dirs);
+
+        return $dirs;
     }
 
     /**
@@ -86,23 +123,25 @@ class JellyfinService
     }
 
     /**
-     * The folder title Jellyfin's copy uses, so new downloads can go to the same folder.
-     * Series: the series folder; movies: the folder holding the file. `exact` is true when this app's naming
-     * (ExportService: lowercase, spaces -> dots, ".[tmdbid-N]") produces that same folder name again.
+     * Where Jellyfin's copy lives, so new downloads go into the very same folder.
+     * Series: the show folder; movies: the folder holding the file. `root` is the folder above it (e.g. "kids"),
+     * `title` the folder name without "[tmdbid-N]" and "(year)", used to name new files.
      *
-     * @return array{title: string, exact: bool, path: string}|null
+     * @return array{folder: string, title: string, root: string, path: string}|null
      */
-    public static function folderTitle(string $kind, string $path, int $tmdb_id): ?array
+    public static function location(string $kind, string $path): ?array
     {
         $path = rtrim(str_replace('\\', '/', $path), '/');
-        $folder = basename($kind === 'Movie' ? dirname($path) : $path);
-        if ($path === '' || $folder === '' || $folder === '.') {
+        $dir = $kind === 'Movie' ? dirname($path) : $path;
+        $folder = basename($dir);
+        if ($path === '' || $folder === '' || $folder === '.' || $folder === '/') {
             return null;
         }
         $title = trim(preg_replace('/[.\s]*\[tmdbid-\d+\]$/i', '', $folder), ' .');
-        $exact = $tmdb_id > 0 && (new ExportService($kind === 'Movie' ? 'movie' : 'series'))->toLowerWithSpaces($title).".[tmdbid-{$tmdb_id}]" === $folder;
+        $title = trim(preg_replace('/[.\s]*\((19|20)\d{2}\)$/', '', $title), ' .') ?: $title;
+        $root = basename(dirname($dir));
 
-        return ['title' => $title, 'exact' => $exact, 'path' => $path];
+        return ['folder' => $folder, 'title' => $title, 'root' => in_array($root, ['.', '/'], true) ? '' : $root, 'path' => $path];
     }
 
     /** "The Ark (2023) (US)" -> "the ark" */

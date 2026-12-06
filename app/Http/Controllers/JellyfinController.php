@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\IptvTypeEnum;
+use App\Services\ExportService;
 use App\Services\JellyfinService;
 use App\Services\TitleDetails;
 use Illuminate\Http\Client\RequestException;
@@ -37,14 +38,24 @@ class JellyfinController extends Controller
                 return response()->json($answer);
             }
 
+            // Where Jellyfin keeps it: new downloads are locked to this folder (see DownloadController)
+            $folder = JellyfinService::location($is_series ? 'Series' : 'Movie', $item['path']);
+            if ($folder) {
+                $default_root = (new ExportService($data['type']))->defaultRoot();
+                $folder['root_known'] = in_array($folder['root'], [$default_root, ...ExportService::folders()], true);
+                $folder['season_dirs'] = (object) [];
+            }
             $answer = [
                 'found' => true,
                 'name' => $item['name'],
                 'matched_by' => $item['matched_by'],
-                'folder' => JellyfinService::folderTitle($is_series ? 'Series' : 'Movie', $item['path'], (int) $title['tmdb_id']),
+                'folder' => $folder,
             ] + $answer;
             if ($is_series) {
-                $have = $jellyfin->episodes($item['id']);
+                ['keys' => $have, 'season_dirs' => $season_dirs] = $jellyfin->episodes($item['id'], $item['path']);
+                if ($folder) {
+                    $answer['folder']['season_dirs'] = (object) $season_dirs; // {"1": "Season 1"}
+                }
                 foreach ($title['seasons'] as $season) {
                     foreach ($season['episodes'] as $episode) {
                         if (isset($have[$season['number'].':'.$episode['number']])) {

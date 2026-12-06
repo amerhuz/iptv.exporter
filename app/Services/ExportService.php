@@ -16,8 +16,16 @@ class ExportService
     /**
      * @param  string  $type  IptvTypeEnum::MOVIE or IptvTypeEnum::SERIES
      * @param  string|null  $root  top-level folder from folders(); null = movies/ or series/
+     * @param  string|null  $folder  exact show/movie folder to use (Jellyfin's existing one); null = "title.[tmdbid-N]"
+     * @param  array<int, string>  $season_dirs  exact season folders by season number ("" = files go directly in the show folder);
+     *                                           seasons not listed get "title.sNN"
      */
-    public function __construct(private string $type, private ?string $root = null) {}
+    public function __construct(
+        private string $type,
+        private ?string $root = null,
+        private ?string $folder = null,
+        private array $season_dirs = [],
+    ) {}
 
     public function type(): string
     {
@@ -58,7 +66,7 @@ class ExportService
         return [
             'url' => $this->getFileUrl(data_get($details, 'movie_data.stream_id'), $extension),
             'path' => $this->root ?? $this->defaultRoot(),
-            'package' => $this->getMoviePackage($folder_title, data_get($details, 'info.tmdb_id', 0)),
+            'package' => $this->folder ?? $this->getMoviePackage($folder_title, data_get($details, 'info.tmdb_id', 0)),
             'file_name' => $this->toLowerWithSpaces($folder_title).'.'.$extension,
         ];
     }
@@ -177,12 +185,11 @@ class ExportService
 
     public function getSeriesPath($title, $episode, $tmdb_id): string
     {
-        return sprintf(
-            '%s/%s.[tmdbid-%s]/%s.s%s/',
-            $this->root ?? $this->defaultRoot(),
-            $this->toLowerWithSpaces($title), $tmdb_id,
-            $this->toLowerWithSpaces($title), sprintf('%02d', $episode['season']),
-        );
+        $show = $this->folder ?? sprintf('%s.[tmdbid-%s]', $this->toLowerWithSpaces($title), $tmdb_id);
+        $season = $this->season_dirs[(int) $episode['season']]
+            ?? sprintf('%s.s%02d', $this->toLowerWithSpaces($title), $episode['season']);
+
+        return ($this->root ?? $this->defaultRoot()).'/'.$show.'/'.($season === '' ? '' : $season.'/');
     }
 
     public function getEpisodePackage($title, $episode): string

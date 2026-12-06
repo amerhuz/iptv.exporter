@@ -24,20 +24,14 @@ class DownloadController extends Controller
         $title = $this->details->load($data['type'], (int) $data['id']);
         $suggestions = $this->details->suggestions($title);
 
-        // After "Check Jellyfin": reuse the folder Jellyfin already has, when this app's naming can recreate it.
-        $jellyfin_folder = trim((string) ($data['jellyfin_folder'] ?? ''));
+        // Already in Jellyfin: the files go into Jellyfin's folder, and the panel shows it locked.
+        $locked = $this->locked($data);
         $jellyfin_hint = null;
-        if ($jellyfin_folder !== '') {
-            if (($data['jellyfin_exact'] ?? false) && $this->nameProblem($jellyfin_folder) === null) {
-                $suggestions = array_values(array_filter($suggestions, fn ($s) => $s['name'] !== $jellyfin_folder));
-                array_unshift($suggestions, ['label' => 'Jellyfin folder', 'name' => $jellyfin_folder, 'arabic' => false]);
-            } else {
-                $existing = basename((string) ($data['jellyfin_path'] ?? '')) ?: $jellyfin_folder;
-                $jellyfin_hint = "Jellyfin's folder is \"{$existing}\", which this app's naming can't recreate. Files will go to a new folder.";
-            }
+        if ($locked && ! $locked['root_known']) {
+            $where = $locked['jellyfin_root'] !== '' ? "\"{$locked['jellyfin_root']}/\"" : 'a folder';
+            $jellyfin_hint = "Jellyfin keeps this title in {$where}, which isn't one of the download folders, so files go to \"{$locked['root']}/{$locked['folder']}/\".";
         }
-        $default = ($suggestions[0]['label'] ?? '') === 'Jellyfin folder' ? $suggestions[0]['name'] : $this->details->defaultFolder($title);
-        $folder = trim((string) ($data['folder_title'] ?? '')) ?: $default;
+        $folder = $locked ? $locked['title'] : (trim((string) ($data['folder_title'] ?? '')) ?: $this->details->defaultFolder($title));
         [$exporter, $jobs] = $this->jobs($data, $folder);
 
         return response()->json([
@@ -47,6 +41,11 @@ class DownloadController extends Controller
             'arabic' => TitleName::hasArabic($folder),
             'suggestions' => $suggestions,
             'jellyfin_hint' => $jellyfin_hint,
+            'locked' => $locked ? [
+                'folder' => $locked['folder'],
+                'root' => $locked['root'],
+                'season_dirs' => (object) $locked['season_dirs'],
+            ] : null,
             'files' => array_map(fn ($job) => $exporter->targetPath($job), $jobs),
             'downloaders' => [...array_values(array_diff(DownloaderTypeEnum::ALL, [DownloaderTypeEnum::TEST])), DownloaderTypeEnum::TEST],
             'downloader' => $this->defaultDownloader(),
@@ -58,7 +57,8 @@ class DownloadController extends Controller
     public function store(Request $request)
     {
         $data = $this->validateTarget($request, sending: true);
-        $folder = trim($data['folder_title']);
+        $locked = $this->locked($data);
+        $folder = $locked ? $locked['title'] : trim($data['folder_title']);
         [$exporter, $jobs] = $this->jobs($data, $folder);
         if (! $jobs) {
             return response()->json(['message' => 'Nothing to download.'], 422);
@@ -95,18 +95,23 @@ class DownloadController extends Controller
             'episode_id' => ['required_if:scope,episode', 'nullable'],
             'episode_ids' => ['required_if:scope,selection', 'array', 'min:1', 'max:5000'],
             'episode_ids.*' => ['distinct'],
-            'folder_title' => [$sending ? 'required' : 'nullable', 'string', 'min:2', 'max:200',
+            // Ignored (and not checked) when the title is locked to its Jellyfin folder
+            'folder_title' => ['exclude_with:jellyfin', $sending ? 'required' : 'nullable', 'string', 'min:2', 'max:200',
                 function ($attribute, $value, $fail) {
                     if ($problem = $this->nameProblem((string) $value)) {
                         $fail($problem);
                     }
                 },
             ],
-            'jellyfin_folder' => ['nullable', 'string', 'max:200'],
-            'jellyfin_exact' => ['nullable', 'boolean'],
-            'jellyfin_path' => ['nullable', 'string', 'max:1000'],
+            // From "Check Jellyfin" (JellyfinController): Jellyfin's folder for this title
+            'jellyfin' => ['nullable', 'array:folder,title,root,root_known,season_dirs,path'],
+            'jellyfin.folder' => ['required_with:jellyfin', 'string', 'max:255', $this->safeFolder(...)],
+            'jellyfin.title' => ['required_with:jellyfin', 'string', 'max:255', $this->safeFolder(...)],
+            'jellyfin.root' => ['nullable', 'string', 'max:255'],
+            'jellyfin.season_dirs' => ['nullable', 'array'],
+            'jellyfin.season_dirs.*' => ['nullable', 'string', 'max:255', $this->safeFolder(...)],
             'downloader' => [$sending ? 'required' : 'nullable', Rule::in(DownloaderTypeEnum::ALL)],
-            'root' => ['nullable', 'string', Rule::in(ExportService::folders())],
+            'root' => ['exclude_with:jellyfin', 'nullable', 'string', Rule::in(ExportService::folders())],
         ]);
     }
 
@@ -115,7 +120,10 @@ class DownloadController extends Controller
      */
     private function jobs(array $data, string $folder): array
     {
-        $exporter = new ExportService($data['type'], ($data['root'] ?? null) ?: null);
+        $locked = $this->locked($data);
+        $exporter = $locked
+            ? new ExportService($data['type'], $locked['root'], $locked['folder'], $locked['season_dirs'])
+            : new ExportService($data['type'], ($data['root'] ?? null) ?: null);
         $raw = $this->details->raw($data['type'], (int) $data['id']);
 
         if ($data['type'] === IptvTypeEnum::MOVIE) {
@@ -173,6 +181,44 @@ class DownloadController extends Controller
         }
 
         return implode(' · ', $parts);
+    }
+
+    /**
+     * The Jellyfin folder to lock this download to, or null. The root is Jellyfin's parent folder when that is a
+     * download folder (series/movies or DOWNLOAD_FOLDERS), otherwise the default.
+     *
+     * @return array{folder: string, title: string, root: string, jellyfin_root: string, root_known: bool, season_dirs: array<int, string>}|null
+     */
+    private function locked(array $data): ?array
+    {
+        $jellyfin = $data['jellyfin'] ?? null;
+        if (! $jellyfin) {
+            return null;
+        }
+        $default = (new ExportService($data['type']))->defaultRoot();
+        $jellyfin_root = (string) ($jellyfin['root'] ?? '');
+        $root_known = in_array($jellyfin_root, [$default, ...ExportService::folders()], true);
+        $season_dirs = [];
+        foreach ($jellyfin['season_dirs'] ?? [] as $season => $dir) {
+            $season_dirs[(int) $season] = (string) $dir; // "" (sent as null) = files directly in the show folder
+        }
+
+        return [
+            'folder' => $jellyfin['folder'],
+            'title' => $jellyfin['title'],
+            'root' => $root_known ? $jellyfin_root : $default,
+            'jellyfin_root' => $jellyfin_root,
+            'root_known' => $root_known,
+            'season_dirs' => $season_dirs,
+        ];
+    }
+
+    /** One folder name from Jellyfin: no path separators, no "..". */
+    private function safeFolder(string $attribute, mixed $value, \Closure $fail): void
+    {
+        if (is_string($value) && (preg_match('#[/\\\\]#', $value) || str_contains($value, '..') || trim($value) !== $value)) {
+            $fail('Invalid Jellyfin folder name.');
+        }
     }
 
     private function nameProblem(string $name): ?string

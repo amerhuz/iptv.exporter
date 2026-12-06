@@ -195,8 +195,8 @@ Alpine.data('refresher', (startUrl, statusUrl, initial = {}) => ({
  */
 const pad2 = (n) => String(n).padStart(2, '0');
 
-// The folder Jellyfin already uses, passed to the download panel so new files go next to the old ones.
-const jellyfinFolder = (folder) => (folder ? { jellyfin_folder: folder.title, jellyfin_exact: folder.exact, jellyfin_path: folder.path } : {});
+// Jellyfin's folder for this title ({folder, title, root, season_dirs, ...}). The download panel locks new files to it.
+const jellyfinFolder = (folder) => (folder ? { jellyfin: folder } : {});
 
 // Asks the server which episodes Jellyfin already has. Always resolves; problems come back in `error`.
 async function jellyfinCheck(url, type, id) {
@@ -219,6 +219,10 @@ Alpine.data('seriesPicker', (seasons, id, checkUrl) => ({
     pressTimer: null,
     longPressed: false,
 
+    // Check Jellyfin as soon as the page opens, so the selection and the download folder are right from the start.
+    init() {
+        if (checkUrl && this.allIds().length) this.checkJellyfin();
+    },
     allIds() {
         return this.seasons.flatMap((s) => s.eps.map((e) => e.id));
     },
@@ -315,7 +319,7 @@ Alpine.data('seriesPicker', (seasons, id, checkUrl) => ({
         if (answer.error) {
             message = `${answer.error} Nothing was selected.`;
         } else if (!answer.found) {
-            message = 'Not found in Jellyfin. Nothing was selected.';
+            message = 'Not in Jellyfin yet. Nothing was selected.';
         } else {
             const missing = this.allIds().filter((i) => !have.has(i));
             this.sel = Object.fromEntries(missing.map((i) => [i, true]));
@@ -330,7 +334,7 @@ Alpine.data('seriesPicker', (seasons, id, checkUrl) => ({
     },
 
     download() {
-        if (!this.count) return;
+        if (!this.count || this.jf.state === 'checking') return;
         // Keep the page order so files are sent S01E01, S01E02, ...
         const ids = this.allIds().filter((i) => this.sel[i]);
         this.$dispatch('open-download', { type: 'series', id, scope: 'selection', episode_ids: ids, ...jellyfinFolder(this.jf.folder) });
@@ -340,6 +344,9 @@ Alpine.data('seriesPicker', (seasons, id, checkUrl) => ({
 // Movie page: "Check Jellyfin" shows whether the movie is already in the library.
 Alpine.data('jellyfinMovie', (checkUrl, id) => ({
     jf: { state: 'idle', found: false },
+    init() {
+        this.check(); // runs when the page opens
+    },
     async check() {
         this.jf = { state: 'checking', found: false };
         const answer = await jellyfinCheck(checkUrl, 'movie', id);
@@ -413,6 +420,7 @@ Alpine.data('downloadSheet', (previewUrl, sendUrl) => ({
         return this.preview?.files ?? [];
     },
     get validName() {
+        if (this.preview?.locked) return true; // Jellyfin's own folder; the server checks it
         const name = this.folder.trim();
         return name.length >= 2 && !hasArabic(name) && !/[\/\\:*?"<>|]/.test(name);
     },
@@ -423,8 +431,27 @@ Alpine.data('downloadSheet', (previewUrl, sendUrl) => ({
         if (name.length < 2) return 'Enter a name.';
         return '';
     },
+    // "S01 → Season 1 · S02 → new mais.s02" for the seasons being downloaded
+    get seasonFolders() {
+        const dirs = this.preview?.locked?.season_dirs ?? {};
+        const seasons = [...new Set(this.files.map((f) => f.split('/').slice(0, -1).join('/')))];
+        if (!Object.keys(dirs).length && seasons.length < 2) return '';
+        return seasons.map((s) => s.split('/').slice(2).join('/') || '(show folder)').join(' · ');
+    },
     folderOf(path) {
         return (path || '').split('/').slice(0, -1).join('/') + '/';
+    },
+    // The folder all files share (shown once), and each file relative to it (e.g. "the.ark.s02/the.ark.S02E01.mp4").
+    get commonFolder() {
+        const dirs = this.files.map((f) => f.split('/').slice(0, -1));
+        if (!dirs.length) return '/';
+        let n = dirs[0].length;
+        for (const d of dirs) while (n && d.slice(0, n).join('/') !== dirs[0].slice(0, n).join('/')) n--;
+        return dirs[0].slice(0, n).join('/') + '/';
+    },
+    relName(f) {
+        const common = this.commonFolder;
+        return f.startsWith(common) ? f.slice(common.length) : f.split('/').pop();
     },
     async send() {
         if (!this.validName || this.step === 'sending') return;

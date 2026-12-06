@@ -231,7 +231,7 @@ class WebUiTest extends TestCase
         $this->postJson('/jellyfin/check', ['type' => 'series', 'id' => 14417])
             ->assertOk()
             ->assertJson(['found' => true, 'matched_by' => 'path', 'in_library' => ['615391', '615392']])
-            ->assertJsonPath('folder', ['title' => 'the.ark', 'exact' => true, 'path' => '/media/series/the.ark.[tmdbid-47663]']);
+            ->assertJsonPath('folder', ['folder' => 'the.ark.[tmdbid-47663]', 'title' => 'the.ark', 'root' => 'series', 'path' => '/media/series/the.ark.[tmdbid-47663]', 'root_known' => true, 'season_dirs' => []]);
     }
 
     public function test_jellyfin_problems_are_reported_without_failing(): void
@@ -257,21 +257,71 @@ class WebUiTest extends TestCase
             ->assertJson(['found' => true, 'name' => 'Gunshot', 'matched_by' => 'name']);
     }
 
-    public function test_preview_reuses_the_jellyfin_folder_when_our_naming_matches_it(): void
+    public function test_jellyfin_check_returns_root_and_season_folders(): void
     {
-        $target = ['type' => 'series', 'id' => 14417, 'scope' => 'selection', 'episode_ids' => ['615393']];
+        $this->configureJellyfin();
+        config(['services.downloads.folders' => 'kids']);
+        Http::fake([
+            'jellyfin.test/Items*' => Http::response(['Items' => [
+                ['Id' => 'ark', 'Name' => 'The Ark', 'ProviderIds' => ['Tmdb' => '47663'], 'Path' => '/media/kids/The Ark (2023)'],
+            ]]),
+            'jellyfin.test/Shows/ark/Episodes*' => Http::response(['Items' => [
+                ['ParentIndexNumber' => 1, 'IndexNumber' => 1, 'Path' => '/media/kids/The Ark (2023)/Season 1/The Ark S01E01.mkv'],
+            ]]),
+        ]);
 
-        $this->postJson('/download/preview', $target + ['jellyfin_folder' => 'the.ark', 'jellyfin_exact' => true, 'jellyfin_path' => '/media/series/the.ark.[tmdbid-47663]'])
+        $this->postJson('/jellyfin/check', ['type' => 'series', 'id' => 14417])
             ->assertOk()
-            ->assertJsonPath('folder', 'the.ark')
-            ->assertJsonPath('suggestions.0', ['label' => 'Jellyfin folder', 'name' => 'the.ark', 'arabic' => false])
+            ->assertJsonPath('folder.folder', 'The Ark (2023)')
+            ->assertJsonPath('folder.title', 'The Ark')
+            ->assertJsonPath('folder.root', 'kids')
+            ->assertJsonPath('folder.root_known', true)
+            ->assertJsonPath('folder.season_dirs', ['1' => 'Season 1']);
+    }
+
+    public function test_jellyfin_folder_locks_the_download_target(): void
+    {
+        config(['services.downloads.folders' => 'kids']);
+        $jellyfin = ['folder' => 'The Ark (2023)', 'title' => 'The Ark', 'root' => 'kids', 'root_known' => true, 'season_dirs' => ['1' => 'Season 1'], 'path' => '/media/kids/The Ark (2023)'];
+        $target = ['type' => 'series', 'id' => 14417, 'scope' => 'selection', 'episode_ids' => ['615392', '615393']];
+
+        // folder_title and root from the client are ignored: Jellyfin's folder wins
+        $this->postJson('/download/preview', $target + ['jellyfin' => $jellyfin, 'folder_title' => 'Something Else', 'root' => 'kids'])
+            ->assertOk()
+            ->assertJsonPath('locked', ['folder' => 'The Ark (2023)', 'root' => 'kids', 'season_dirs' => ['1' => 'Season 1']])
             ->assertJsonPath('jellyfin_hint', null)
-            ->assertJsonPath('files', ['series/the.ark.[tmdbid-47663]/the.ark.s02/the.ark.S02E01.mp4']);
+            ->assertJsonPath('files', ['kids/The Ark (2023)/Season 1/the.ark.S01E02.mkv', 'kids/The Ark (2023)/the.ark.s02/the.ark.S02E01.mp4']);
 
-        $this->postJson('/download/preview', $target + ['jellyfin_folder' => 'The Ark', 'jellyfin_exact' => false, 'jellyfin_path' => '/media/shows/The Ark [tmdbid-47663]'])
+        $this->postJson('/download', $target + ['jellyfin' => $jellyfin, 'downloader' => 'Test'])
             ->assertOk()
-            ->assertJsonPath('folder', 'The Ark (2023) (US)')
-            ->assertJsonPath('jellyfin_hint', "Jellyfin's folder is \"The Ark [tmdbid-47663]\", which this app's naming can't recreate. Files will go to a new folder.");
+            ->assertJsonPath('results.0.file', 'kids/The Ark (2023)/Season 1/the.ark.S01E02.mkv');
+
+        // Arabic folder names are fine when Jellyfin already uses them
+        $this->postJson('/download', $target + ['jellyfin' => ['folder' => 'حب اسود', 'title' => 'حب اسود', 'root' => 'series'], 'downloader' => 'Test'])
+            ->assertOk()
+            ->assertJsonPath('results.0.file', 'series/حب اسود/حب.اسود.s01/حب.اسود.S01E02.mkv');
+    }
+
+    public function test_jellyfin_folder_outside_download_folders_falls_back_to_the_default_root(): void
+    {
+        $this->postJson('/download/preview', ['type' => 'movie', 'id' => 789704, 'scope' => 'movie', 'jellyfin' => ['folder' => 'Gunshot (2018)', 'title' => 'Gunshot', 'root' => 'films']])
+            ->assertOk()
+            ->assertJsonPath('locked.root', 'movies')
+            ->assertJsonPath('files', ['movies/Gunshot (2018)/gunshot.mkv'])
+            ->assertJsonPath('jellyfin_hint', 'Jellyfin keeps this title in "films/", which isn\'t one of the download folders, so files go to "movies/Gunshot (2018)/".');
+    }
+
+    public function test_jellyfin_folder_names_cannot_escape(): void
+    {
+        $target = ['type' => 'series', 'id' => 14417, 'scope' => 'series', 'downloader' => 'Test'];
+        foreach ([['folder' => '../etc', 'title' => 'x'], ['folder' => 'ok', 'title' => 'a/b'], ['folder' => 'ok', 'title' => 'ok', 'season_dirs' => ['1' => '..']]] as $bad) {
+            $this->postJson('/download', $target + ['jellyfin' => $bad])->assertStatus(422);
+        }
+    }
+
+    public function test_posters_have_no_download_button(): void
+    {
+        $this->get('/')->assertOk()->assertDontSee('Download movie')->assertDontSee('Download full series');
     }
 
     public function test_series_genres_are_merged_across_languages_and_kept_per_type(): void

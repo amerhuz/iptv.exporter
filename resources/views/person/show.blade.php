@@ -88,13 +88,8 @@
                             <p class="text-sm truncate" dir="auto" x-text="c.title"></p>
                             <p class="text-[11px] text-neutral-500 truncate" dir="auto" x-text="c.categories.join(' · ')"></p>
                             <div class="flex gap-2 mt-2.5">
-                                <a :href="c.url" class="flex-1 text-center text-sm py-2 rounded-lg bg-neutral-800 hover:bg-neutral-700">Open</a>
-                                <button type="button"
-                                        @click="const t = options.type; options = null; $dispatch('open-download', { type: t, id: c.id, scope: t === 'movie' ? 'movie' : 'series' })"
-                                        class="flex-1 flex items-center justify-center gap-1.5 text-sm py-2 rounded-lg bg-accent text-neutral-950 font-semibold">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
-                                    Download
-                                </button>
+                                {{-- Downloads start on the detail page, which checks Jellyfin first --}}
+                                <a :href="c.url" class="flex-1 text-center text-sm py-2 rounded-lg bg-accent text-neutral-950 font-semibold">Open</a>
                             </div>
                         </li>
                     </template>

@@ -73,6 +73,20 @@ class ExportServiceTest extends TestCase
         $this->assertSame('kids/the.ark.[tmdbid-47663]/the.ark.s02/the.ark.S02E01.mp4', $series->targetPath($jobs[2]));
     }
 
+    public function test_exact_jellyfin_folders_are_reused(): void
+    {
+        // Season 1 lives in "Season 1", season 2 directly in the show folder; others get our naming
+        $series = new ExportService('series', 'kids', 'The Ark (2023)', [1 => 'Season 1', 2 => '']);
+        $jobs = $series->episodeJobs(Iptv::seriesDetails(), 'the.ark');
+        $this->assertSame('kids/The Ark (2023)/Season 1/', $jobs[0]['path']);
+        $this->assertSame('kids/The Ark (2023)/Season 1/the.ark.S01E01.mkv', $series->targetPath($jobs[0]));
+        $this->assertSame('kids/The Ark (2023)/the.ark.S02E01.mp4', $series->targetPath($jobs[2]));
+        $this->assertSame('series/The Ark (2023)/the.ark.s02/', (new ExportService('series', null, 'The Ark (2023)'))->episodeJobs(Iptv::seriesDetails(), 'the.ark', [2])[0]['path']);
+
+        $movie = new ExportService('movie', null, 'Gunshot (2018)');
+        $this->assertSame('movies/Gunshot (2018)/gunshot.mkv', $movie->targetPath($movie->movieJob(Iptv::movieDetails(), 'gunshot')));
+    }
+
     public function test_folders_are_parsed_from_config(): void
     {
         config(['services.downloads.folders' => ' kids, family,,kids, ../etc ,a/b, 2024 ']);
